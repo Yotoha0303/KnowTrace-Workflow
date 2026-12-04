@@ -8,6 +8,7 @@ vi.mock("@/server/db/client", () => ({
 import robots from "./robots";
 import sitemap from "./sitemap";
 import { metadata } from "./layout";
+import manifest from "./manifest";
 
 describe("SEO metadata and routing configuration", () => {
   describe("robots()", () => {
@@ -65,6 +66,41 @@ describe("SEO metadata and routing configuration", () => {
         changeFrequency: "weekly",
       });
       expect(searchEntry?.lastModified).toBeInstanceOf(Date);
+    });
+  });
+
+  describe("manifest()", () => {
+    it("exposes the selected app icon in installable sizes", () => {
+      const config = manifest();
+
+      expect(config).toMatchObject({
+        name: "KnowTrace-Workflow",
+        short_name: "KnowTrace",
+        start_url: "/",
+        display: "standalone",
+        background_color: "#f8f8f2",
+        theme_color: "#14532d",
+      });
+      expect(config.icons).toEqual([
+        {
+          src: "/icons/icon-192.png",
+          sizes: "192x192",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: "/icons/icon-512.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: "/icons/icon-maskable-512.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "maskable",
+        },
+      ]);
     });
   });
 

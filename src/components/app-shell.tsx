@@ -3,6 +3,7 @@ import { BookMarked, Settings2, UserRound } from "lucide-react";
 
 import type { CategoryDTO } from "@/features/capture/queries";
 import type { WorkspaceAccess } from "@/features/workspace/service";
+import { BrandMark } from "@/components/brand-mark";
 import { CategoryCreator } from "@/components/category-creator";
 import { LogoutButton } from "@/components/logout-button";
 import { MobileNavDrawer } from "@/components/mobile-nav-drawer";
@@ -32,7 +33,7 @@ export function AppShell({
         />
 
         <Link className="brand" href="/" aria-label="KnowTrace-Workflow 首页">
-          <span className="brand-mark">K</span>
+          <BrandMark />
           <span>
             <strong>KnowTrace-Workflow</strong>
             <small>Capture what matters</small>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandMark } from "@/components/brand-mark";
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -102,7 +103,7 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
 
   return (
     <form className="login-card" onSubmit={submit}>
-      <span className="brand-mark">K</span>
+      <BrandMark />
       <p className="eyebrow">Protected workspace</p>
       <h1>登录 KnowTrace-Workflow</h1>
       <p>账号与会话由独立的 go-user-system 管理，KnowTrace-Workflow 不保存密码。</p>

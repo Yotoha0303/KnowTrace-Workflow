@@ -8,6 +8,7 @@ import {
   registerAccountAction,
   type AccountActionState,
 } from "@/app/account/actions";
+import { BrandMark } from "@/components/brand-mark";
 import { PasswordInput } from "@/components/password-input";
 
 const initialState: AccountActionState = { status: "idle", message: "" };
@@ -20,7 +21,7 @@ export function RegisterForm() {
 
   return (
     <form action={formAction} className="login-card">
-      <span className="brand-mark">K</span>
+      <BrandMark />
       <p className="eyebrow">go-user-system account</p>
       <h1>创建账号</h1>
       <p>账号与密码只提交到 go-user-system，KnowTrace-Workflow 不保存密码。</p>

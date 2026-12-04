@@ -64,7 +64,8 @@ a { color: inherit; text-decoration: none; }
 }
 
 .brand { display: flex; align-items: center; gap: 11px; margin: 0 6px 24px; }
-.brand-mark { display: grid; place-items: center; width: 32px; height: 32px; color: var(--deep); background: var(--light); border-radius: var(--radius-sm); font: 700 18px/1 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+.brand-mark { display: block; flex: 0 0 auto; width: 32px; height: 32px; overflow: hidden; background: #f8f8f2; border: 1px solid rgb(20 83 45 / 16%); border-radius: var(--radius-sm); }
+.brand-mark svg { display: block; width: 100%; height: 100%; }
 .brand strong, .brand small { display: block; }
 .brand strong { font: 700 18px/1.2 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; letter-spacing: -.02em; }
 .brand small { margin-top: 3px; color: #b9c9bf; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
@@ -127,7 +128,7 @@ a { color: inherit; text-decoration: none; }
 
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 28px; background: var(--paper); }
 .login-card { width: min(430px, 100%); display: grid; gap: 15px; padding: clamp(27px, 5vw, 42px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.login-card > .brand-mark { margin-bottom: 7px; color: var(--light); background: var(--deep); }
+.login-card > .brand-mark { margin-bottom: 7px; }
 .login-card .eyebrow { margin: 0; }
 .login-card h1 { margin: -6px 0 0; font: 650 clamp(34px, 8vw, 49px)/1.05 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; letter-spacing: -.045em; }
 .login-card > p:not(.eyebrow) { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
@@ -1246,7 +1247,7 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
   background: #edf4e9;
   border-right-color: rgb(29 77 56 / 14%);
 }
-.brand-mark { color: var(--light); background: var(--deep); }
+.brand-mark { background: #f8f8f2; }
 .brand small, .sidebar-heading, .sidebar-empty, .sidebar-user-link small { color: var(--muted); }
 .nav-list a, .category-nav a { color: #31463a; }
 .nav-list a:hover, .category-nav a:hover { color: var(--deep); background: rgb(255 255 255 / 72%); }

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">KnowTrace</title>
+  <desc id="desc">A pine-green K whose upper arm continues into a trace line ending at a source point.</desc>
+  <rect width="512" height="512" fill="#f8f8f2"/>
+  <g stroke="#286047" stroke-opacity="0.10" stroke-width="2">
+    <path d="M0 128H512"/>
+    <path d="M0 256H512"/>
+    <path d="M0 384H512"/>
+  </g>
+  <g fill="#14532d">
+    <rect x="104" y="128" width="92" height="272"/>
+    <rect x="180" y="240" width="90" height="48"/>
+    <path d="M180 288 344 128h58L270 288Z"/>
+    <path d="M180 240h90l164 160h-92Z"/>
+  </g>
+  <path d="M326 176c40-34 72-44 104-72" fill="none" stroke="#14532d" stroke-width="18" stroke-linecap="round"/>
+  <circle cx="442" cy="96" r="22" fill="#14532d"/>
+  <circle cx="442" cy="96" r="8" fill="#f8f8f2"/>
+</svg>
