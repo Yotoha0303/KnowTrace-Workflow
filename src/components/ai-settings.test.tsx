@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import React from "react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AISettingsPanel } from "./ai-settings-panel";
+import {
+  aiSettingsForStorage,
+  DEFAULT_AI_SETTINGS as defaultAISettings,
+  parseAISettings,
+  saveAISettings,
+} from "./ai-settings-store";
+
+vi.mock("@/app/actions", () => ({
+  detectCCSwitchAction: vi.fn(async () => ({
+    ok: true,
+    data: { directMessagesCompatible: true, routeActive: true },
+  })),
+  testCCSwitchCurrentProviderAction: vi.fn(async () => ({
+    ok: false,
+    error: { message: "模型测试失败。" },
+  })),
+}));
+
+function luminance(hex: string) {
+  const channels = [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255);
+  const linear = channels.map((value) =>
+    value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrast(foreground: string, background: string) {
+  const [lighter, darker] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+beforeEach(() => window.sessionStorage.clear());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("unified AI settings store", () => {
+  it("migrates legacy credential-only settings without changing the storage key", () => {
+    const parsed = parseAISettings(
+      JSON.stringify({
+        openAIConnectionMode: "ccswitch",
+        openAIKey: "fixture-openai-key",
+        ccSwitchToken: "fixture-token",
+      }),
+    );
+    expect(parsed?.defaultProcessing).toBe("local");
+    expect(parsed?.provider).toBe("openai");
+    expect(parsed?.openAIConnectionMode).toBe("ccswitch_auto");
+    expect(parsed?.rememberCredentials).toBe(true);
+  });
+
+  it("strips secrets when credential remembering is off", () => {
+    const stored = aiSettingsForStorage({
+      ...defaultAISettings,
+      rememberCredentials: false,
+      openAIKey: "fixture-openai-key",
+      ccSwitchToken: "fixture-token",
+      deepSeekKey: "fixture-deepseek-key",
+    });
+    expect(stored.openAIKey).toBe("");
+    expect(stored.ccSwitchToken).toBe("");
+    expect(stored.deepSeekKey).toBe("");
+  });
+
+  it("reports save failure instead of claiming success", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    expect(saveAISettings(defaultAISettings)).toBe(false);
+  });
+});
+
+describe("unified AI settings panel", () => {
+  it("does not echo a saved secret and does not invent an OpenAI test", () => {
+    window.sessionStorage.setItem(
+      "knowtrace.ai-credentials.v1",
+      JSON.stringify({
+        ...defaultAISettings,
+        provider: "openai",
+        openAIConnectionMode: "api_key",
+        rememberCredentials: true,
+        openAIKey: "fixture-saved-key",
+      }),
+    );
+    render(<AISettingsPanel />);
+
+    const keyInput = screen.getByLabelText("OpenAI API Key") as HTMLInputElement;
+    expect(keyInput.value).toBe("");
+    expect(keyInput.placeholder).toContain("已保存");
+    expect(screen.queryByRole("button", { name: /测试当前填写/ })).toBeNull();
+    expect(screen.getByText(/没有独立的 OpenAI 连接测试/)).toBeTruthy();
+    expect(screen.getByText(/配置只适用于当前标签页/)).toBeTruthy();
+  });
+
+  it("keeps the draft and reports an explicit save failure", () => {
+    render(<AISettingsPanel />);
+    fireEvent.click(screen.getByLabelText(/AI 服务/));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    expect(screen.getByText(/保存失败：浏览器拒绝写入当前标签页存储/)).toBeTruthy();
+    expect(screen.getByText("有未保存更改。")).toBeTruthy();
+  });
+});
+
+describe("sidebar theme tokens", () => {
+  it("keeps readable text on neutral surfaces and removes the pale-green override", () => {
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).not.toContain("#edf4e9");
+    expect(css).toContain("--sidebar: #f1f2ec");
+    expect(css).toContain("--focus: #934014");
+    expect(contrast("#192a23", "#f1f2ec")).toBeGreaterThanOrEqual(7);
+    expect(contrast("#4e5d55", "#f1f2ec")).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#16392d", "#dfeadd")).toBeGreaterThanOrEqual(7);
+    expect(contrast("#fffefa", "#16392d")).toBeGreaterThanOrEqual(7);
+    expect(contrast("#5f6d64", "#f8f8f2")).toBeGreaterThanOrEqual(4.5);
+  });
+});

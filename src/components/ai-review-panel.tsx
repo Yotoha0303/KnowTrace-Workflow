@@ -4,9 +4,9 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
   useTransition,
 } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Bot,
@@ -15,7 +15,6 @@ import {
   CircleCheck,
   FilePenLine,
   LoaderCircle,
-  PlugZap,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -29,9 +28,14 @@ import {
   detectCCSwitchAction,
   organizeCaptureAction,
   rollbackSuggestionAction,
-  testCCSwitchCurrentProviderAction,
 } from "@/app/actions";
 import { DEFAULT_CC_SWITCH_BASE_URL } from "@/features/ai-processing/connection";
+import {
+  DEFAULT_AI_SETTINGS,
+  buildAIConnection,
+  useSavedAISettings,
+  type AIProvider,
+} from "@/components/ai-settings-store";
 import { applySelectedContentSuggestions } from "@/features/ai-processing/content-edits";
 import type { CaptureDetailDTO, CategoryDTO } from "@/features/capture/queries";
 import { CONTENT_TYPE_LABELS, CONTENT_TYPES, type ContentType } from "@/features/capture/schema";
@@ -80,93 +84,11 @@ const auditFindingLabels = {
   freshness: "时效性",
 } as const;
 
-const AI_CREDENTIAL_SESSION_KEY = "knowtrace.ai-credentials.v1";
-
-type AIProvider = "mock" | "openai" | "deepseek";
-type OpenAIConnectionMode =
-  | "api_key"
-  | "ccswitch"
-  | "ccswitch_auto"
-  | "ccswitch_codex_oauth";
-
 type CCSwitchConnectionStatus = {
-  phase: "idle" | "checking" | "reachable" | "testing" | "ready" | "error";
+  phase: "idle" | "checking" | "reachable" | "error";
   title: string;
   message: string;
 };
-
-type SessionCredentials = {
-  openAIConnectionMode: OpenAIConnectionMode;
-  openAIKey: string;
-  openAIModel: string;
-  ccSwitchCodexModel: string;
-  ccSwitchBaseURL: string;
-  ccSwitchToken: string;
-  deepSeekKey: string;
-  deepSeekModel: string;
-};
-
-const DEFAULT_SESSION_CREDENTIALS: SessionCredentials = {
-  openAIConnectionMode: "ccswitch_auto",
-  openAIKey: "",
-  openAIModel: "",
-  // 默认别名，非模型选择：CC-Switch Codex OAuth 路由要求 claude- 前缀，出站由 CC-Switch 转发。
-  ccSwitchCodexModel: "claude-sonnet-4-5",
-  ccSwitchBaseURL: DEFAULT_CC_SWITCH_BASE_URL,
-  ccSwitchToken: "",
-  deepSeekKey: "",
-  deepSeekModel: "",
-};
-
-const AI_CREDENTIAL_EVENT = "knowtrace-ai-credentials-changed";
-
-function subscribeCredentials(onStoreChange: () => void) {
-  window.addEventListener(AI_CREDENTIAL_EVENT, onStoreChange);
-  return () => window.removeEventListener(AI_CREDENTIAL_EVENT, onStoreChange);
-}
-
-function credentialsSnapshot() {
-  return window.sessionStorage.getItem(AI_CREDENTIAL_SESSION_KEY);
-}
-
-function serverCredentialsSnapshot() {
-  return null;
-}
-
-function parseCredentials(raw: string | null): SessionCredentials | null {
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as Partial<SessionCredentials>;
-    return {
-      openAIConnectionMode:
-        value.openAIConnectionMode === "ccswitch" ||
-        value.openAIConnectionMode === "ccswitch_codex_oauth"
-            ? "ccswitch_auto"
-          : value.openAIConnectionMode === "ccswitch_auto"
-            ? value.openAIConnectionMode
-          : value.openAIConnectionMode === "api_key"
-            ? "api_key"
-            : "ccswitch_auto",
-      openAIKey: typeof value.openAIKey === "string" ? value.openAIKey : "",
-      openAIModel: typeof value.openAIModel === "string" ? value.openAIModel : "",
-      ccSwitchCodexModel:
-        typeof value.ccSwitchCodexModel === "string"
-          ? value.ccSwitchCodexModel
-          : "claude-sonnet-4-5",
-      ccSwitchBaseURL:
-        typeof value.ccSwitchBaseURL === "string"
-          ? value.ccSwitchBaseURL
-          : DEFAULT_CC_SWITCH_BASE_URL,
-      ccSwitchToken:
-        typeof value.ccSwitchToken === "string" ? value.ccSwitchToken : "",
-      deepSeekKey: typeof value.deepSeekKey === "string" ? value.deepSeekKey : "",
-      deepSeekModel:
-        typeof value.deepSeekModel === "string" ? value.deepSeekModel : "",
-    };
-  } catch {
-    return null;
-  }
-}
 
 function historyProviderLabel(provider: string): string {
   return provider === "mock" ? "本地处理" : "AI 整理";
@@ -184,31 +106,14 @@ export function AIReviewPanel({
   hasUnsavedChanges: boolean;
 }) {
   const router = useRouter();
-  const [provider, setProvider] = useState<AIProvider>("mock");
-  const savedCredentialsRaw = useSyncExternalStore(
-    subscribeCredentials,
-    credentialsSnapshot,
-    serverCredentialsSnapshot,
-  );
-  const savedCredentials = useMemo(
-    () => parseCredentials(savedCredentialsRaw),
-    [savedCredentialsRaw],
-  );
-  const [credentialDraft, setCredentialDraft] =
-    useState<SessionCredentials | null>(null);
-  const credentials =
-    credentialDraft ?? savedCredentials ?? DEFAULT_SESSION_CREDENTIALS;
-  const rememberCredentials = savedCredentials !== null;
-  const {
-    openAIConnectionMode,
-    openAIKey,
-    openAIModel,
-    ccSwitchCodexModel,
-    ccSwitchBaseURL,
-    ccSwitchToken,
-    deepSeekKey,
-    deepSeekModel,
-  } = credentials;
+  const { settings: savedSettings } = useSavedAISettings();
+  const credentials = savedSettings ?? DEFAULT_AI_SETTINGS;
+  const [providerOverride, setProviderOverride] = useState<AIProvider | null>(null);
+  const provider =
+    providerOverride ??
+    (savedSettings?.defaultProcessing === "ai" ? savedSettings.provider : "mock");
+  const { openAIConnectionMode, ccSwitchCodexModel, ccSwitchBaseURL, ccSwitchToken } =
+    credentials;
   const pendingSuggestion = capture.aiHistory.find((item) => item.suggestion?.status === "pending")?.suggestion;
   const payload = pendingSuggestion?.payload;
   const latestAppliedOutcome = capture.aiHistory.find(
@@ -244,7 +149,6 @@ export function AIReviewPanel({
   const [auditingClaimId, setAuditingClaimId] = useState<string | null>(null);
   const [auditElapsedSeconds, setAuditElapsedSeconds] = useState(0);
   const [isPending, startTransition] = useTransition();
-  const [isConnectionPending, startConnectionTransition] = useTransition();
   const [ccSwitchStatus, setCCSwitchStatus] =
     useState<CCSwitchConnectionStatus>({
       phase: "idle",
@@ -271,7 +175,7 @@ export function AIReviewPanel({
     provider === "openai" &&
     openAIConnectionMode === "ccswitch_auto";
   const ccSwitchReady =
-    ccSwitchStatus.phase === "reachable" || ccSwitchStatus.phase === "ready";
+    ccSwitchStatus.phase === "reachable";
   const processingMode = provider === "mock" ? "local" : "ai";
   const processingLabel = provider === "mock" ? "本地处理" : "AI 整理";
   const processingPhase =
@@ -324,7 +228,7 @@ export function AIReviewPanel({
             title: routeUsable ? "AI 服务已就绪" : "AI 服务暂不可用",
             message: routeUsable
               ? "已配置服务可用，可以开始整理。"
-              : "尚未发现可用服务；可在高级设置中检查配置，或改用本地处理。",
+              : "尚未发现可用服务；请检查 AI 配置，或改用本地处理。",
           });
         } else {
           setCCSwitchStatus({
@@ -347,113 +251,12 @@ export function AIReviewPanel({
     usesCCSwitchCurrentProvider,
   ]);
 
-  function updateCredentials(patch: Partial<SessionCredentials>) {
-    const next = { ...credentials, ...patch };
-    setCredentialDraft(next);
-    if (rememberCredentials) {
-      window.sessionStorage.setItem(
-        AI_CREDENTIAL_SESSION_KEY,
-        JSON.stringify(next),
-      );
-      window.dispatchEvent(new Event(AI_CREDENTIAL_EVENT));
-    }
-  }
-
-  function changeCredentialMemory(remember: boolean) {
-    setCredentialDraft(credentials);
-    if (remember) {
-      window.sessionStorage.setItem(
-        AI_CREDENTIAL_SESSION_KEY,
-        JSON.stringify(credentials),
-      );
-    } else {
-      window.sessionStorage.removeItem(AI_CREDENTIAL_SESSION_KEY);
-    }
-    window.dispatchEvent(new Event(AI_CREDENTIAL_EVENT));
-  }
-
   function connectionForRequest() {
-    if (provider === "openai") {
-      const model = openAIModel.trim() || undefined;
-      if (openAIConnectionMode === "ccswitch_auto") {
-        return {
-          mode: "ccswitch_auto" as const,
-          baseURL: ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
-          apiKey: ccSwitchToken.trim() || undefined,
-          model: ccSwitchCodexModel.trim() || "claude-sonnet-4-5",
-        };
-      }
-      if (openAIConnectionMode === "ccswitch_codex_oauth") {
-        return {
-          mode: "ccswitch_codex_oauth" as const,
-          baseURL: ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
-          apiKey: ccSwitchToken.trim() || undefined,
-          model: ccSwitchCodexModel.trim() || "claude-sonnet-4-5",
-        };
-      }
-      if (openAIConnectionMode === "ccswitch") {
-        return {
-          mode: "ccswitch" as const,
-          baseURL: ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
-          apiKey: ccSwitchToken.trim() || undefined,
-          model,
-        };
-      }
-      if (openAIKey.trim()) {
-        return {
-          mode: "api_key" as const,
-          apiKey: openAIKey.trim(),
-          model,
-        };
-      }
-      return { mode: "server" as const, model };
-    }
-
-    if (provider === "deepseek") {
-      const model = deepSeekModel.trim() || undefined;
-      if (deepSeekKey.trim()) {
-        return {
-          mode: "api_key" as const,
-          apiKey: deepSeekKey.trim(),
-          model,
-        };
-      }
-      return { mode: "server" as const, model };
-    }
-
-    return undefined;
-  }
-
-  function testCCSwitchConnection() {
-    setCCSwitchStatus({
-      phase: "testing",
-      title: "正在测试 AI 服务",
-      message: "正在发送一个极小的测试请求，通常几秒内完成。",
-    });
-    startConnectionTransition(async () => {
-      const result = await testCCSwitchCurrentProviderAction({
-        baseURL: ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
-        apiKey: ccSwitchToken.trim() || undefined,
-        model: ccSwitchCodexModel.trim() || "claude-sonnet-4-5",
-      });
-      if (result.ok) {
-        setCCSwitchStatus({
-          phase: "ready",
-          title: "AI 服务可用于整理",
-          message: `测试完成（${result.data.latencyMs}ms）。`,
-        });
-      } else {
-        setCCSwitchStatus({
-          phase: "error",
-          title: "AI 服务暂不可用于整理",
-          message: result.error.message,
-        });
-      }
-    });
+    return buildAIConnection(credentials, provider);
   }
 
   function changeProcessingMode(mode: "local" | "ai") {
-    setProvider(mode === "local" ? "mock" : provider === "mock" ? "openai" : provider);
+    setProviderOverride(mode === "local" ? "mock" : savedSettings?.provider ?? "openai");
   }
 
   function failureBoundary() {
@@ -676,217 +479,33 @@ export function AIReviewPanel({
               ? "数据去向：本地处理，不发送到外部 AI。费用/额度：不产生外部模型费用。"
               : "数据去向：已保存的标题、原文、内容类型和分类信息会发送到已配置的 AI 服务。费用/额度：由该服务决定，当前无法确认；失败后重试会发起新请求，可能再次产生费用或消耗额度。"}
           </p>
-          <details className="ai-advanced-settings">
-            <summary>高级 AI 设置（通常无需修改）</summary>
-            <div className="ai-advanced-settings-body">
-          <label className="provider-select">
-            <span>已配置服务</span>
-            <select disabled={!editorReady || isBusy} value={provider} onChange={(event) => setProvider(event.target.value as typeof provider)}>
-              <option value="mock">本地处理</option>
-              <option value="openai">CC-Switch / OpenAI</option>
-              <option value="deepseek">DeepSeek</option>
-            </select>
-          </label>
-          {provider === "openai" ? (
-            <div className="ai-connection-card">
-              <label className="credential-field">
-                <span>连接方式</span>
-                <select
-                  aria-label="OpenAI 连接方式"
-                  value={openAIConnectionMode}
-                  onChange={(event) =>
-                    updateCredentials({
-                      openAIConnectionMode:
-                        event.target.value as OpenAIConnectionMode,
-                    })
-                  }
-                >
-                  <option value="ccswitch_auto">CC-Switch（跟随当前供应商，推荐）</option>
-                  <option value="api_key">官方 API Key</option>
-                </select>
-              </label>
-              {openAIConnectionMode === "api_key" ? (
-                <>
-                  <label className="credential-field">
-                    <span>OpenAI API Key</span>
-                    <input
-                      aria-label="OpenAI API Key"
-                      autoComplete="off"
-                      onChange={(event) =>
-                        updateCredentials({ openAIKey: event.target.value })
-                      }
-                      placeholder="sk-…（留空使用服务端配置）"
-                      type="password"
-                      value={openAIKey}
-                    />
-                  </label>
-                  <label className="credential-field">
-                    <span>模型 ID（可选）</span>
-                    <input
-                      aria-label="OpenAI 模型 ID"
-                      onChange={(event) =>
-                        updateCredentials({ openAIModel: event.target.value })
-                      }
-                      placeholder="留空使用服务端默认模型"
-                      value={openAIModel}
-                    />
-                  </label>
-                </>
-              ) : openAIConnectionMode === "ccswitch_auto" ? (
-                <>
-                  <div
-                    aria-live="polite"
-                    className={`connection-check is-${ccSwitchStatus.phase}`}
-                    role="status"
-                  >
-                    {ccSwitchStatus.phase === "checking" ||
-                    ccSwitchStatus.phase === "testing" ? (
-                      <LoaderCircle className="processing-spinner" size={19} />
-                    ) : ccSwitchStatus.phase === "reachable" ||
-                      ccSwitchStatus.phase === "ready" ? (
-                      <CircleCheck size={19} />
-                    ) : (
-                      <CircleAlert size={19} />
-                    )}
-                    <div>
-                      <strong>{ccSwitchStatus.title}</strong>
-                      <p>{ccSwitchStatus.message}</p>
-                    </div>
-                  </div>
-                  <button
-                    className="button button-quiet connection-test-button"
-                    disabled={isConnectionPending || ccSwitchStatus.phase === "checking"}
-                    onClick={testCCSwitchConnection}
-                    type="button"
-                  >
-                    {ccSwitchStatus.phase === "testing" ? (
-                      <LoaderCircle className="processing-spinner" size={15} />
-                    ) : (
-                      <PlugZap size={15} />
-                    )}
-                    {ccSwitchStatus.phase === "testing"
-                      ? "正在测试"
-                      : "模型测试（可选）"}
-                  </button>
-                  <p className="connection-test-note">
-                    自动检测到可用路由后即可直接整理；仅在排查模型或供应商切换问题时需要运行模型测试。
-                  </p>
-                  <details className="connection-advanced">
-                    <summary>高级设置（通常无需修改）</summary>
-                    <div>
-                      <label className="credential-field">
-                        <span>CC-Switch 地址</span>
-                        <input
-                          aria-label="CC-Switch 地址"
-                          onChange={(event) =>
-                            updateCredentials({ ccSwitchBaseURL: event.target.value })
-                          }
-                          placeholder={DEFAULT_CC_SWITCH_BASE_URL}
-                          type="url"
-                          value={ccSwitchBaseURL}
-                        />
-                      </label>
-                      <label className="credential-field">
-                        <span>模型路由名</span>
-                        <input
-                          aria-label="CC-Switch 模型路由名"
-                          onChange={(event) =>
-                            updateCredentials({ ccSwitchCodexModel: event.target.value })
-                          }
-                          placeholder="claude-sonnet-4-5"
-                          value={ccSwitchCodexModel}
-                        />
-                      </label>
-                      <label className="credential-field">
-                        <span>代理令牌（一般留空）</span>
-                        <input
-                          aria-label="CC-Switch 代理令牌"
-                          autoComplete="off"
-                          onChange={(event) =>
-                            updateCredentials({ ccSwitchToken: event.target.value })
-                          }
-                          placeholder="不要填写供应商的 OAuth token"
-                          type="password"
-                          value={ccSwitchToken}
-                        />
-                      </label>
-                    </div>
-                  </details>
-                </>
+          <div className="ai-config-link-row">
+            <span>
+              {savedSettings
+                ? "使用 AI 配置中保存的服务。"
+                : "尚未保存 AI 配置；选择 AI 时将尝试默认服务。"}
+            </span>
+            <Link href="/ai-settings">AI 配置</Link>
+          </div>
+          {usesCCSwitchCurrentProvider ? (
+            <div
+              aria-live="polite"
+              className={`connection-check is-${ccSwitchStatus.phase}`}
+              role="status"
+            >
+              {ccSwitchStatus.phase === "checking" ? (
+                <LoaderCircle className="processing-spinner" size={19} />
+              ) : ccSwitchStatus.phase === "reachable" ? (
+                <CircleCheck size={19} />
               ) : (
-                <>
-                  <p className="credential-note">
-                    此高级模式使用 /v1/responses；你当前的 CC-Switch 配置不适用。
-                  </p>
-                  <label className="credential-field">
-                    <span>CC-Switch 地址</span>
-                    <input
-                      aria-label="CC-Switch 地址"
-                      onChange={(event) =>
-                        updateCredentials({ ccSwitchBaseURL: event.target.value })
-                      }
-                      placeholder={DEFAULT_CC_SWITCH_BASE_URL}
-                      type="url"
-                      value={ccSwitchBaseURL}
-                    />
-                  </label>
-                  <label className="credential-field">
-                    <span>模型 ID（可选）</span>
-                    <input
-                      aria-label="OpenAI 模型 ID"
-                      onChange={(event) =>
-                        updateCredentials({ openAIModel: event.target.value })
-                      }
-                      placeholder="留空使用服务端默认模型"
-                      value={openAIModel}
-                    />
-                  </label>
-                </>
+                <CircleAlert size={19} />
               )}
+              <div>
+                <strong>{ccSwitchStatus.title}</strong>
+                <p>{ccSwitchStatus.message}</p>
+              </div>
             </div>
           ) : null}
-          {provider === "deepseek" ? (
-            <div className="ai-connection-card">
-              <label className="credential-field">
-                <span>DeepSeek API Key</span>
-                <input
-                  aria-label="DeepSeek API Key"
-                  autoComplete="off"
-                  onChange={(event) =>
-                    updateCredentials({ deepSeekKey: event.target.value })
-                  }
-                  placeholder="sk-…（留空使用服务端配置）"
-                  type="password"
-                  value={deepSeekKey}
-                />
-              </label>
-              <label className="credential-field">
-                <span>模型 ID（可选）</span>
-                <input
-                  aria-label="DeepSeek 模型 ID"
-                  onChange={(event) =>
-                    updateCredentials({ deepSeekModel: event.target.value })
-                  }
-                  placeholder="留空使用服务端默认模型"
-                  value={deepSeekModel}
-                />
-              </label>
-            </div>
-          ) : null}
-          {provider !== "mock" ? (
-            <label className="credential-memory">
-              <input
-                checked={rememberCredentials}
-                onChange={(event) =>
-                  changeCredentialMemory(event.target.checked)
-                }
-                type="checkbox"
-              />
-              <span>仅在当前浏览器标签页记住凭据</span>
-            </label>
-          ) : null}
-            </div>
-          </details>
           {processing ? (
             <div aria-live="polite" className="ai-processing-status" role="status">
               <LoaderCircle className="processing-spinner" size={20} />

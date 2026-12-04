@@ -23,6 +23,7 @@ import {
   type Permission,
   type Role,
 } from "@/features/auth/go-user-system";
+import { AISettingsAccountLink } from "@/components/ai-settings-panel";
 import { PasswordInput } from "@/components/password-input";
 
 type Props = {
@@ -94,6 +95,8 @@ export function AccountCenter({
           <strong>{formatLoginTime(user.last_login_at)}</strong>
         </div>
       </section>
+
+      <AISettingsAccountLink />
 
       <div className="account-grid">
         <section className="account-card">

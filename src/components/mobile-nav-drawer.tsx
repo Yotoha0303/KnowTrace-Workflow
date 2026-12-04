@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Archive, ArrowLeftRight, ContactRound, CreditCard, Inbox, Menu, Scale, Search, Settings2, UserRound } from "lucide-react";
+import { Archive, ArrowLeftRight, Bot, ChevronDown, ContactRound, CreditCard, Inbox, Layers, Menu, Scale, Search, Settings2, UserRound } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useRef } from "react";
 
 import { LogoutButton } from "@/components/logout-button";
@@ -20,6 +21,14 @@ export function MobileNavDrawer({
   user,
 }: MobileNavDrawerProps) {
   const drawerRef = useRef<HTMLDetailsElement>(null);
+  const pathname = usePathname();
+  const isActive = (path: string) =>
+    path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
+  const linkProps = (path: string) => ({
+    "aria-current": isActive(path) ? ("page" as const) : undefined,
+    className: isActive(path) ? "is-active" : undefined,
+    onClick: closeDrawer,
+  });
 
   function closeDrawer() {
     if (drawerRef.current) drawerRef.current.open = false;
@@ -39,30 +48,33 @@ export function MobileNavDrawer({
 
         <p className="mobile-nav-heading">导航</p>
         <nav className="mobile-nav-list" aria-label="移动端主要导航">
-          <Link href="/" onClick={closeDrawer}>
+          <Link href="/" {...linkProps("/")}>
             <Inbox size={18} /> 收集箱
           </Link>
-          <Link href="/archived" onClick={closeDrawer}>
+          <Link href="/archived" {...linkProps("/archived")}>
             <Archive size={18} /> 已归档
           </Link>
-          <Link href="/search" onClick={closeDrawer}>
+          <Link href="/search" {...linkProps("/search")}>
             <Search size={18} /> 知识检索
           </Link>
-          <Link href="/subjects" onClick={closeDrawer}>
+          <Link href="/subjects" {...linkProps("/subjects")}>
             <ContactRound size={18} /> 对象时间线
           </Link>
-          <Link href="/data-transfer" onClick={closeDrawer}>
+          <Link href="/data-transfer" {...linkProps("/data-transfer")}>
             <ArrowLeftRight size={18} /> 数据迁移
           </Link>
-          <Link href="/categories" onClick={closeDrawer}>
+          <Link href="/categories" {...linkProps("/categories")}>
             <Settings2 size={18} /> 分类管理
+          </Link>
+          <Link href="/ai-settings" {...linkProps("/ai-settings")}>
+            <Bot size={18} /> AI 配置
           </Link>
           <Link href="/account#billing" onClick={closeDrawer}>
             <CreditCard size={18} /> 订阅
           </Link>
-          <details className="advanced-nav advanced-nav-mobile">
-            <summary>进阶</summary>
-            <Link href="/claims" onClick={closeDrawer}>
+          <details className="advanced-nav advanced-nav-mobile" open={pathname.startsWith("/claims") || undefined}>
+            <summary><Layers aria-hidden="true" size={18} /><span>进阶</span><ChevronDown aria-hidden="true" className="advanced-nav-chevron" size={16} /></summary>
+            <Link href="/claims" {...linkProps("/claims")}>
               <Scale size={18} /> 可引用结论
             </Link>
           </details>

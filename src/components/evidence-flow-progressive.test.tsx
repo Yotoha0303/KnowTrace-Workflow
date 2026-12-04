@@ -15,6 +15,7 @@ import { SidebarNav } from "./sidebar-nav";
 const submitIndependentReviewAction = vi.fn();
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
 

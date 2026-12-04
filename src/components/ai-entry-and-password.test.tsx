@@ -63,12 +63,11 @@ const capture = {
   aiHistory: [],
 } as unknown as CaptureDetailDTO;
 
-function expectAdvancedSettingsClosed(container: HTMLElement) {
-  const advanced = container.querySelector("details.ai-advanced-settings");
-  expect(advanced).not.toBeNull();
-  expect(advanced?.hasAttribute("open")).toBe(false);
-  expect(advanced?.textContent).toContain("CC-Switch / OpenAI");
-  expect(advanced?.textContent).toContain("DeepSeek");
+function expectUnifiedAISettingsLink(container: HTMLElement) {
+  expect(container.querySelector("details.ai-advanced-settings")).toBeNull();
+  expect(container.querySelector('input[type="password"]')).toBeNull();
+  expect(screen.queryByLabelText(/OpenAI API Key|DeepSeek API Key|代理地址|模型路由名/)).toBeNull();
+  expect(screen.getByRole("link", { name: "AI 配置" }).getAttribute("href")).toBe("/ai-settings");
 }
 
 beforeEach(() => {
@@ -90,7 +89,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ordinary AI entry points", () => {
-  it("keeps record provider and key settings in closed advanced settings and triggers local then AI actions", async () => {
+  it("keeps record provider and key settings out of the daily flow and triggers local then AI actions", async () => {
     const { container } = render(
       <AIReviewPanel
         capture={capture}
@@ -103,7 +102,7 @@ describe("ordinary AI entry points", () => {
     expect(screen.getByRole("heading", { name: "整理这条记录" })).toBeTruthy();
     expect(screen.getByLabelText("处理方式")).toBeTruthy();
     expect(screen.getByText(/数据去向：本地处理/)).toBeTruthy();
-    expectAdvancedSettingsClosed(container);
+    expectUnifiedAISettingsLink(container);
 
     fireEvent.click(screen.getByRole("button", { name: /整理这条记录/ }));
     await waitFor(() => expect(organizeCaptureAction).toHaveBeenCalled());
@@ -131,7 +130,7 @@ describe("ordinary AI entry points", () => {
     ).toBeTruthy();
   });
 
-  it("keeps topic provider settings closed, labels failures generically, and triggers local then AI generation", async () => {
+  it("keeps topic provider settings out of the daily flow, labels failures generically, and triggers local then AI generation", async () => {
     const failed = {
       id: "synthesis-1",
       provider: "deepseek",
@@ -158,7 +157,7 @@ describe("ordinary AI entry points", () => {
     expect(screen.getByText(/原始记录与已有成功档案仍被保留/)).toBeTruthy();
     expect(screen.getByText(/无法确认外部 AI 服务是否已收费或消耗额度/)).toBeTruthy();
     expect(container.textContent).not.toContain("hidden-model");
-    expectAdvancedSettingsClosed(container);
+    expectUnifiedAISettingsLink(container);
 
     fireEvent.click(screen.getByRole("button", { name: "生成主题综合档案" }));
     await waitFor(() => expect(generateTopicSynthesisAction).toHaveBeenCalled());

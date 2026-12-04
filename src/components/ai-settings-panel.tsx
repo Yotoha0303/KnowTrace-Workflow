@@ -1,0 +1,587 @@
+"use client";
+
+import { useEffect, useMemo, useState, useTransition } from "react";
+import {
+  Bot,
+  CircleAlert,
+  CircleCheck,
+  LoaderCircle,
+  PlugZap,
+  Save,
+  Trash2,
+} from "lucide-react";
+
+import {
+  detectCCSwitchAction,
+  testCCSwitchCurrentProviderAction,
+} from "@/app/actions";
+import { DEFAULT_CC_SWITCH_BASE_URL } from "@/features/ai-processing/connection";
+import {
+  DEFAULT_AI_SETTINGS,
+  aiServiceLabel,
+  clearAISettings,
+  saveAISettings,
+  useSavedAISettings,
+  type AISettings,
+} from "@/components/ai-settings-store";
+
+type ServiceChoice = "ccswitch" | "openai" | "deepseek";
+type Status = { kind: "idle" | "success" | "error" | "info"; message: string };
+type ConnectionStatus = {
+  phase: "idle" | "checking" | "reachable" | "testing" | "ready" | "error";
+  message: string;
+};
+
+function withoutSecrets(settings: AISettings): AISettings {
+  return { ...settings, openAIKey: "", ccSwitchToken: "", deepSeekKey: "" };
+}
+
+function serviceChoice(settings: AISettings): ServiceChoice {
+  if (settings.provider === "deepseek") return "deepseek";
+  return settings.openAIConnectionMode === "api_key" ? "openai" : "ccswitch";
+}
+
+export function AISettingsPanel() {
+  const { settings: saved } = useSavedAISettings();
+  const [draft, setDraft] = useState<AISettings | null>(null);
+  const [status, setStatus] = useState<Status>({ kind: "idle", message: "" });
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [connection, setConnection] = useState<ConnectionStatus>({
+    phase: "idle",
+    message: "尚未检测。",
+  });
+  const [isTesting, startTesting] = useTransition();
+
+  const settings = draft ?? (saved ? withoutSecrets(saved) : DEFAULT_AI_SETTINGS);
+  const choice = serviceChoice(settings);
+  const hasSavedSecret = Boolean(
+    saved?.rememberCredentials &&
+      (saved.openAIKey || saved.ccSwitchToken || saved.deepSeekKey),
+  );
+  const dirty = useMemo(() => {
+    if (!draft) return false;
+    const baseline = saved ? withoutSecrets(saved) : DEFAULT_AI_SETTINGS;
+    return JSON.stringify(draft) !== JSON.stringify(baseline);
+  }, [draft, saved]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (choice !== "ccswitch") return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setConnection({ phase: "checking", message: "正在检测 CC-Switch 路由…" });
+      void detectCCSwitchAction({
+        baseURL: settings.ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
+      }).then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          setConnection({ phase: "error", message: result.error.message });
+          return;
+        }
+        const usable =
+          result.data.directMessagesCompatible || result.data.routeActive;
+        setConnection({
+          phase: usable ? "reachable" : "error",
+          message: usable
+            ? "已检测到可用路由，可以开始使用；尚未运行模型测试。"
+            : "尚未发现可用路由。请启动 CC-Switch 或检查地址，也可以改用本地处理。",
+        });
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [choice, settings.ccSwitchBaseURL]);
+
+  function update(patch: Partial<AISettings>) {
+    setDraft({ ...settings, ...patch });
+    setStatus({ kind: "idle", message: "" });
+    setConfirmClear(false);
+  }
+
+  function chooseService(next: ServiceChoice) {
+    if (next === "deepseek") {
+      update({ provider: "deepseek" });
+    } else {
+      update({
+        provider: "openai",
+        openAIConnectionMode: next === "openai" ? "api_key" : "ccswitch_auto",
+      });
+    }
+    setConnection({ phase: "idle", message: "尚未检测。" });
+  }
+
+  function mergedSettings(): AISettings {
+    if (!saved || !settings.rememberCredentials) return settings;
+    return {
+      ...settings,
+      openAIKey: settings.openAIKey || saved.openAIKey,
+      ccSwitchToken: settings.ccSwitchToken || saved.ccSwitchToken,
+      deepSeekKey: settings.deepSeekKey || saved.deepSeekKey,
+    };
+  }
+
+  function save() {
+    const enteredSecret = Boolean(
+      settings.openAIKey || settings.ccSwitchToken || settings.deepSeekKey,
+    );
+    if (!saveAISettings(mergedSettings())) {
+      setStatus({
+        kind: "error",
+        message:
+          "保存失败：浏览器拒绝写入当前标签页存储。当前填写已保留，尚未保存；请检查浏览器存储设置后重试。",
+      });
+      return;
+    }
+    setDraft(null);
+    setStatus({
+      kind: "success",
+      message:
+        enteredSecret && !settings.rememberCredentials
+          ? "服务选择已保存，但新填写的 API Key / 令牌未保存，离开此页后将清除；日常 AI 动作只能尝试服务端配置。"
+          : settings.rememberCredentials
+            ? "配置已保存。凭据仅保存在当前浏览器标签页，关闭标签页后清除；不会同步到账户或其他设备。"
+            : "配置已保存。记录整理、可靠性审查和主题综合将使用这组设置；尚未测试连接。",
+    });
+  }
+
+  function testConnection() {
+    const merged = mergedSettings();
+    setConnection({
+      phase: "testing",
+      message: "正在发送固定测试内容，不发送你的记录…",
+    });
+    startTesting(async () => {
+      const result = await testCCSwitchCurrentProviderAction({
+        baseURL: merged.ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
+        apiKey: merged.ccSwitchToken.trim() || undefined,
+        model: merged.ccSwitchCodexModel.trim() || "claude-sonnet-4-5",
+      });
+      if (result.ok) {
+        setConnection({
+          phase: "ready",
+          message: `模型测试通过（${result.data.latencyMs}ms）。CC-Switch 当前供应商变化后，建议重新测试。`,
+        });
+      } else {
+        setConnection({
+          phase: "error",
+          message: `测试未通过，当前填写已保留。${result.error.message}`,
+        });
+      }
+    });
+  }
+
+  function clear() {
+    if (!clearAISettings()) {
+      setStatus({
+        kind: "error",
+        message: "清除失败：浏览器拒绝修改当前标签页存储，原配置可能仍在。",
+      });
+      return;
+    }
+    setDraft(null);
+    setConfirmClear(false);
+    setConnection({ phase: "idle", message: "尚未检测。" });
+    setStatus({
+      kind: "success",
+      message:
+        "已清除当前标签页的 AI 配置。本地处理不受影响；CC-Switch、服务端配置、账户和订阅均未改变。",
+    });
+  }
+
+  return (
+    <div className="ai-settings-layout">
+      <section className="ai-settings-card" aria-label="AI 配置状态">
+        <dl className="ai-settings-summary">
+          <div>
+            <dt>默认处理</dt>
+            <dd>{settings.defaultProcessing === "ai" ? "AI 服务" : "本地处理"}</dd>
+          </div>
+          <div>
+            <dt>AI 服务</dt>
+            <dd>{saved ? aiServiceLabel(settings) : "尚未保存"}</dd>
+          </div>
+          <div>
+            <dt>保存范围</dt>
+            <dd>{saved ? "当前浏览器标签页" : "未保存"}</dd>
+          </div>
+          <div>
+            <dt>凭据</dt>
+            <dd>
+              {hasSavedSecret
+                ? "已保存（不回显）"
+                : settings.rememberCredentials
+                  ? "保存时记住"
+                  : "不保存"}
+            </dd>
+          </div>
+        </dl>
+        <p className="ai-settings-note">
+          这里统一设置记录整理、可靠性审查和主题综合使用的 AI
+          服务。日常页面只选择本次使用本地处理或 AI，不再重复填写供应商配置。
+          配置只适用于当前标签页中的所有工作区，不同步到账户、其他设备或其他浏览器。
+        </p>
+      </section>
+
+      <section className="ai-settings-card">
+        <h2>默认处理方式</h2>
+        <div className="ai-settings-options">
+          <label>
+            <input
+              checked={settings.defaultProcessing === "local"}
+              name="default-processing"
+              onChange={() => update({ defaultProcessing: "local" })}
+              type="radio"
+            />
+            <span>
+              <strong>本地处理</strong>
+              <small>不调用外部 AI，不发送记录。</small>
+            </span>
+          </label>
+          <label>
+            <input
+              checked={settings.defaultProcessing === "ai"}
+              name="default-processing"
+              onChange={() => update({ defaultProcessing: "ai" })}
+              type="radio"
+            />
+            <span>
+              <strong>AI 服务</strong>
+              <small>使用下方配置；日常页面仍可临时改回本地处理。</small>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <section className="ai-settings-card">
+        <h2>AI 服务</h2>
+        <div className="ai-settings-options">
+          <label>
+            <input
+              checked={choice === "ccswitch"}
+              name="ai-service"
+              onChange={() => chooseService("ccswitch")}
+              type="radio"
+            />
+            <span>
+              <strong>CC-Switch（跟随当前供应商）</strong>
+              <small>使用本机 CC-Switch 当前路由。</small>
+            </span>
+          </label>
+          <label>
+            <input
+              checked={choice === "openai"}
+              name="ai-service"
+              onChange={() => chooseService("openai")}
+              type="radio"
+            />
+            <span>
+              <strong>OpenAI API Key</strong>
+              <small>留空时将尝试服务端配置；本页无法确认服务端是否已配置。</small>
+            </span>
+          </label>
+          <label>
+            <input
+              checked={choice === "deepseek"}
+              name="ai-service"
+              onChange={() => chooseService("deepseek")}
+              type="radio"
+            />
+            <span>
+              <strong>DeepSeek</strong>
+              <small>留空时将尝试服务端配置；本页无法确认服务端是否已配置。</small>
+            </span>
+          </label>
+        </div>
+
+        {choice === "ccswitch" ? (
+          <div className="ai-settings-fields">
+            <div
+              aria-live="polite"
+              className={`connection-check is-${connection.phase}`}
+              role="status"
+            >
+              {connection.phase === "checking" || connection.phase === "testing" ? (
+                <LoaderCircle className="processing-spinner" size={19} />
+              ) : connection.phase === "reachable" || connection.phase === "ready" ? (
+                <CircleCheck size={19} />
+              ) : (
+                <CircleAlert size={19} />
+              )}
+              <div>
+                <strong>
+                  {connection.phase === "ready"
+                    ? "模型测试通过"
+                    : connection.phase === "reachable"
+                      ? "CC-Switch 路由可用"
+                      : connection.phase === "error"
+                        ? "CC-Switch 暂不可用"
+                        : "CC-Switch 检测"}
+                </strong>
+                <p>{connection.message}</p>
+              </div>
+            </div>
+            <details className="connection-advanced">
+              <summary>连接细节（通常无需修改）</summary>
+              <div>
+                <label className="credential-field">
+                  <span>CC-Switch 地址</span>
+                  <input
+                    aria-label="CC-Switch 地址"
+                    onChange={(event) =>
+                      update({ ccSwitchBaseURL: event.target.value })
+                    }
+                    placeholder={DEFAULT_CC_SWITCH_BASE_URL}
+                    type="url"
+                    value={settings.ccSwitchBaseURL}
+                  />
+                </label>
+                <label className="credential-field">
+                  <span>模型路由名</span>
+                  <input
+                    aria-label="CC-Switch 模型路由名"
+                    onChange={(event) =>
+                      update({ ccSwitchCodexModel: event.target.value })
+                    }
+                    placeholder="claude-sonnet-4-5"
+                    value={settings.ccSwitchCodexModel}
+                  />
+                </label>
+                <label className="credential-field">
+                  <span>代理令牌（一般留空）</span>
+                  <input
+                    aria-label="CC-Switch 代理令牌"
+                    autoComplete="off"
+                    onChange={(event) =>
+                      update({ ccSwitchToken: event.target.value })
+                    }
+                    placeholder={
+                      saved?.ccSwitchToken
+                        ? "已保存（不回显）；留空保留"
+                        : "不要填写供应商的 OAuth token"
+                    }
+                    type="password"
+                    value={settings.ccSwitchToken}
+                  />
+                </label>
+              </div>
+            </details>
+          </div>
+        ) : null}
+
+        {choice === "openai" ? (
+          <div className="ai-settings-fields">
+            <label className="credential-field">
+              <span>OpenAI API Key</span>
+              <input
+                aria-label="OpenAI API Key"
+                autoComplete="off"
+                onChange={(event) => update({ openAIKey: event.target.value })}
+                placeholder={
+                  saved?.openAIKey
+                    ? "已保存（不回显）；留空保留"
+                    : "留空尝试服务端配置"
+                }
+                type="password"
+                value={settings.openAIKey}
+              />
+            </label>
+            <label className="credential-field">
+              <span>模型 ID（可选）</span>
+              <input
+                aria-label="OpenAI 模型 ID"
+                onChange={(event) => update({ openAIModel: event.target.value })}
+                placeholder="留空使用服务端默认模型"
+                value={settings.openAIModel}
+              />
+            </label>
+            <p className="ai-settings-note">
+              当前没有独立的 OpenAI 连接测试；保存后将在首次 AI 动作时验证连接。
+            </p>
+          </div>
+        ) : null}
+
+        {choice === "deepseek" ? (
+          <div className="ai-settings-fields">
+            <label className="credential-field">
+              <span>DeepSeek API Key</span>
+              <input
+                aria-label="DeepSeek API Key"
+                autoComplete="off"
+                onChange={(event) => update({ deepSeekKey: event.target.value })}
+                placeholder={
+                  saved?.deepSeekKey
+                    ? "已保存（不回显）；留空保留"
+                    : "留空尝试服务端配置"
+                }
+                type="password"
+                value={settings.deepSeekKey}
+              />
+            </label>
+            <label className="credential-field">
+              <span>模型 ID（可选）</span>
+              <input
+                aria-label="DeepSeek 模型 ID"
+                onChange={(event) =>
+                  update({ deepSeekModel: event.target.value })
+                }
+                placeholder="留空使用服务端默认模型"
+                value={settings.deepSeekModel}
+              />
+            </label>
+            <p className="ai-settings-note">
+              当前没有独立的 DeepSeek 连接测试；保存后将在首次 AI 动作时验证连接。
+            </p>
+          </div>
+        ) : null}
+
+        <label className="credential-memory">
+          <input
+            checked={settings.rememberCredentials}
+            onChange={(event) =>
+              update({ rememberCredentials: event.target.checked })
+            }
+            type="checkbox"
+          />
+          <span>
+            仅在当前浏览器标签页记住凭据
+            <small>
+              不勾选时，新填写的 Key / 令牌只用于当前填写与测试，保存后不保留。
+            </small>
+          </span>
+        </label>
+      </section>
+
+      <section className="ai-settings-card">
+        <h2>数据去向与费用边界</h2>
+        <dl className="ai-settings-boundaries">
+          <div>
+            <dt>本地处理</dt>
+            <dd>不发送到外部 AI，不产生外部模型费用。</dd>
+          </div>
+          <div>
+            <dt>AI 整理</dt>
+            <dd>已保存的标题、原文、内容类型和分类信息发送到所选 AI 服务。</dd>
+          </div>
+          <div>
+            <dt>AI 可靠性审查</dt>
+            <dd>主张、已采纳且来源检查通过的证据快照及最新人工审查信息发送到所选 AI 服务。</dd>
+          </div>
+          <div>
+            <dt>主题综合</dt>
+            <dd>当前主题的记录、主张与人工结论快照发送到所选 AI 服务。</dd>
+          </div>
+          <div>
+            <dt>CC-Switch 检测 / 模型测试</dt>
+            <dd>
+              检测只检查本机路由；模型测试发送固定测试内容，不发送记录。费用或额度由所选服务决定，KnowTrace 无法确认；失败后重试会发起新请求，可能再次产生费用或消耗额度。
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <div className="ai-settings-actions">
+        <div aria-live="polite" role="status">
+          {dirty ? <p className="ai-settings-dirty">有未保存更改。</p> : null}
+          {status.message ? (
+            <p className={`ai-settings-status is-${status.kind}`}>
+              {status.message}
+            </p>
+          ) : null}
+        </div>
+        <div className="button-row">
+          {choice === "ccswitch" ? (
+            <button
+              className="button button-quiet"
+              disabled={isTesting}
+              onClick={testConnection}
+              type="button"
+            >
+              {isTesting ? (
+                <LoaderCircle className="processing-spinner" size={16} />
+              ) : (
+                <PlugZap size={16} />
+              )}
+              {isTesting ? "正在测试" : "测试当前填写"}
+            </button>
+          ) : null}
+          {dirty ? (
+            <button
+              className="button button-quiet"
+              onClick={() => {
+                setDraft(null);
+                setStatus({ kind: "info", message: "已放弃未保存更改。" });
+              }}
+              type="button"
+            >
+              放弃更改
+            </button>
+          ) : null}
+          <button className="button button-primary" onClick={save} type="button">
+            <Save size={16} /> 保存配置
+          </button>
+        </div>
+      </div>
+
+      <section className="ai-settings-danger">
+        <div>
+          <h2>清除当前标签页配置</h2>
+          <p>只清除这里保存的服务选择与凭据，不改变 CC-Switch、服务端配置、账户或订阅。</p>
+        </div>
+        {confirmClear ? (
+          <div className="button-row">
+            <button
+              className="button button-quiet"
+              onClick={() => setConfirmClear(false)}
+              type="button"
+            >
+              取消
+            </button>
+            <button className="button button-danger" onClick={clear} type="button">
+              确认清除
+            </button>
+          </div>
+        ) : (
+          <button
+            className="button button-danger"
+            disabled={!saved}
+            onClick={() => setConfirmClear(true)}
+            type="button"
+          >
+            <Trash2 size={16} /> 清除配置
+          </button>
+        )}
+      </section>
+
+      <p className="ai-settings-footnote">
+        <Bot size={15} /> 保存不等于测试通过，测试也不等于已保存。
+      </p>
+    </div>
+  );
+}
+
+export function AISettingsAccountLink() {
+  const { settings } = useSavedAISettings();
+  return (
+    <section className="account-ai-settings" aria-label="AI 配置">
+      <div>
+        <strong>AI 配置</strong>
+        <span>
+          {settings
+            ? `${settings.defaultProcessing === "ai" ? aiServiceLabel(settings) : "仅本地处理"} · 当前浏览器标签页`
+            : "尚未保存 · 本地处理可直接使用"}
+        </span>
+      </div>
+      <a className="button button-quiet" href="/ai-settings">
+        管理
+      </a>
+    </section>
+  );
+}

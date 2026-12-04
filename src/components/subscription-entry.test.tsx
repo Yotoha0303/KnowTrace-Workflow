@@ -9,6 +9,7 @@ import { MobileNavDrawer } from "./mobile-nav-drawer";
 import { SidebarNav } from "./sidebar-nav";
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/ai-settings",
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -19,6 +20,10 @@ describe("subscription entry", () => {
     render(<SidebarNav />);
 
     expect(screen.getByRole("link", { name: "订阅" }).getAttribute("href")).toBe("/account#billing");
+    const aiSettings = screen.getByRole("link", { name: "AI 配置" });
+    expect(aiSettings.getAttribute("href")).toBe("/ai-settings");
+    expect(aiSettings.getAttribute("aria-current")).toBe("page");
+    expect(aiSettings.className).toContain("is-active");
   });
 
   it("links the mobile drawer to the billing anchor", () => {
@@ -31,6 +36,9 @@ describe("subscription entry", () => {
     );
 
     expect(screen.getByRole("link", { name: "订阅", hidden: true }).getAttribute("href")).toBe("/account#billing");
+    const aiSettings = screen.getByRole("link", { name: "AI 配置", hidden: true });
+    expect(aiSettings.getAttribute("href")).toBe("/ai-settings");
+    expect(aiSettings.getAttribute("aria-current")).toBe("page");
   });
 
   it("renders the billing anchor and keeps disabled billing explicit", () => {

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useLinkStatus } from "next/link";
-import { Archive, ArrowLeftRight, ContactRound, CreditCard, Inbox, Scale, Search } from "lucide-react";
+import { Archive, ArrowLeftRight, Bot, ChevronDown, ContactRound, CreditCard, Inbox, Layers, Scale, Search } from "lucide-react";
+import { usePathname } from "next/navigation";
 
 /**
  * 侧边栏主导航 —— 客户端组件，唯一目的是给出**导航 pending 态**。
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { href: "/search", label: "知识检索", Icon: Search },
   { href: "/subjects", label: "对象时间线", Icon: ContactRound },
   { href: "/data-transfer", label: "数据迁移", Icon: ArrowLeftRight },
+  { href: "/ai-settings", label: "AI 配置", Icon: Bot },
   { href: "/account#billing", label: "订阅", Icon: CreditCard },
 ] as const;
 
@@ -36,23 +38,43 @@ function NavItemContent({ label, Icon }: { label: string; Icon: typeof Inbox }) 
   const { pending } = useLinkStatus();
   return (
     <span className="nav-item" data-pending={pending ? "true" : undefined}>
-      <Icon size={17} /> {label}
+      <Icon aria-hidden="true" size={18} /> {label}
       {pending ? <span className="nav-pending-dot" aria-hidden="true" /> : null}
     </span>
   );
 }
 
 export function SidebarNav() {
+  const pathname = usePathname();
+  const isActive = (href: string) => {
+    const path = href.split("#")[0];
+    if (path === "/") return pathname === "/";
+    if (path === "/account") return false;
+    return pathname === path || pathname.startsWith(`${path}/`);
+  };
   return (
     <nav className="nav-list" aria-label="主要导航">
       {NAV_ITEMS.map(({ href, label, Icon }) => (
-        <Link href={href} key={href}>
+        <Link
+          aria-current={isActive(href) ? "page" : undefined}
+          className={isActive(href) ? "is-active" : undefined}
+          href={href}
+          key={href}
+        >
           <NavItemContent label={label} Icon={Icon} />
         </Link>
       ))}
-      <details className="advanced-nav">
-        <summary>进阶</summary>
-        <Link href="/claims">
+      <details className="advanced-nav" open={pathname.startsWith("/claims") || undefined}>
+        <summary>
+          <Layers aria-hidden="true" size={18} />
+          <span>进阶</span>
+          <ChevronDown aria-hidden="true" className="advanced-nav-chevron" size={16} />
+        </summary>
+        <Link
+          aria-current={isActive("/claims") ? "page" : undefined}
+          className={isActive("/claims") ? "is-active" : undefined}
+          href="/claims"
+        >
           <NavItemContent label="可引用结论" Icon={Scale} />
         </Link>
       </details>
