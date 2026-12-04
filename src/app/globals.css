@@ -1411,3 +1411,56 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
   .topic-synthesis-controls { grid-template-columns: 1fr; }
   .topic-synthesis-controls > .button { width: 100%; }
 }
+
+/* Issue #104: information-architecture disclosure only; reuse the existing theme. */
+.advanced-nav { min-width: 0; }
+.advanced-nav > summary {
+  padding: 9px 10px;
+  color: var(--muted);
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.advanced-nav > summary:hover { color: var(--deep); background: rgb(255 255 255 / 72%); }
+.advanced-nav > a { margin-left: 12px; }
+.advanced-nav-mobile > summary { padding: 11px 12px; }
+.advanced-nav-mobile > a { margin-left: 12px; }
+.reliability-layers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  margin: 14px 0 0;
+  list-style: none;
+}
+.reliability-layers li {
+  min-width: 0;
+  padding: 10px;
+  background: #f8f8f4;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.reliability-layers strong, .reliability-layers span { display: block; overflow-wrap: anywhere; }
+.reliability-layers strong { color: var(--deep); font-size: 11px; }
+.reliability-layers span { margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.reliability-step { padding: 0; overflow: hidden; }
+.reliability-step > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 21px;
+  color: var(--deep);
+  font-weight: 750;
+  cursor: pointer;
+}
+.reliability-step > summary small { color: var(--muted); font-weight: 600; text-align: right; }
+.reliability-step[open] > summary { border-bottom: 1px solid var(--line); }
+.reliability-step-body { padding: 18px 21px 21px; }
+@media (max-width: 760px) {
+  .reliability-layers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reliability-step > summary { align-items: flex-start; flex-direction: column; gap: 4px; padding: 16px; }
+  .reliability-step > summary small { text-align: left; }
+  .reliability-step-body { padding: 16px; }
+}

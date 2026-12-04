@@ -45,9 +45,6 @@ export function MobileNavDrawer({
           <Link href="/archived" onClick={closeDrawer}>
             <Archive size={18} /> 已归档
           </Link>
-          <Link href="/claims" onClick={closeDrawer}>
-            <Scale size={18} /> 主张库
-          </Link>
           <Link href="/search" onClick={closeDrawer}>
             <Search size={18} /> 知识检索
           </Link>
@@ -63,6 +60,12 @@ export function MobileNavDrawer({
           <Link href="/account#billing" onClick={closeDrawer}>
             <CreditCard size={18} /> 订阅
           </Link>
+          <details className="advanced-nav advanced-nav-mobile">
+            <summary>进阶</summary>
+            <Link href="/claims" onClick={closeDrawer}>
+              <Scale size={18} /> 可引用结论
+            </Link>
+          </details>
         </nav>
 
         {user ? (

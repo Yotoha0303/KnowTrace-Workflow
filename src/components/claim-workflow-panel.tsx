@@ -826,7 +826,7 @@ function ClaimCard({ claim, readOnly }: { claim: ClaimDTO; readOnly: boolean }) 
           {latestReview.limitations ? <p><strong>限制</strong>{latestReview.limitations}</p> : null}
           <small>已冻结 {latestReview.evidenceSnapshots.length} 条证据来源快照</small>
           <Link className="button button-quiet claim-reliability-link" href={`/claims/${claim.id}/reliability`}>
-            <ShieldCheck size={14} /> 来源权威性、独立复核与可靠发布
+            <ShieldCheck size={14} /> 来源层级、另一位研究者复核与可引用版本
           </Link>
           {claim.reviews.length > 1 ? (
             <details>
@@ -867,14 +867,14 @@ export function ClaimWorkflowPanel({
     <section className="claim-workflow-panel">
       <div className="panel-heading">
         <div>
-          <p className="eyebrow">Falsifiable claims</p>
-          <h2>主张与证据</h2>
+          <p className="eyebrow">Optional conclusion flow</p>
+          <h2>形成可引用结论</h2>
         </div>
         <FlaskConical size={22} />
       </div>
       <div className="claim-boundary-notice">
-        <strong>这里没有“已验证”按钮</strong>
-        <p>AI 只能提出候选主张。当前流程负责收集与人工审核证据，待审核也不等于真实。</p>
+        <strong>可选进阶流程，可以随时暂停</strong>
+        <p>原始记录、整理和搜索不依赖这里。只有准备引用一个判断时，才需要核对材料与限制；AI 候选和待审核状态都不等于真实，也没有“已验证”按钮。</p>
       </div>
       {readOnly ? (
         <div className="claim-boundary-notice">
@@ -895,7 +895,7 @@ export function ClaimWorkflowPanel({
       ) : (
         <div className="claim-empty">
           <FileSearch size={21} />
-          <p>{readOnly ? "这条共享记录还没有主张。" : "还没有候选主张。可手动添加，也可以运行 AI 整理后逐条选择候选。"}</p>
+          <p>{readOnly ? "这条共享记录还没有候选判断。" : "还没有候选判断。不处理也不影响普通记录；需要时可手动添加，或运行 AI 整理后逐条选择候选。"}</p>
         </div>
       )}
     </section>

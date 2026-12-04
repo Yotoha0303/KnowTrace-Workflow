@@ -72,7 +72,7 @@ function AuthorityForm({
           rationale,
         });
         if (!result.ok) {
-          setMessage(result.error.message);
+          setMessage(`保存失败：${result.error.message} 原评估未被覆盖，可修改后重试。`);
           return; // finally 会清掉 submitting；失败不刷新
         }
         setMessage("已保存当前证据版本的来源权威性评估。");
@@ -91,7 +91,7 @@ function AuthorityForm({
       <label><span>发布主体（必填，2–300 字）</span><input maxLength={300} onChange={(event) => setPublisher(event.target.value)} placeholder="机构、作者、当事人或材料出具方" value={publisher} /></label>
       <label className="wide"><span>权威性依据（必填，10–1,000 字）</span><textarea maxLength={1_000} onChange={(event) => setRationale(event.target.value)} placeholder="说明它为何属于该层级、可能存在何种利益关系或局限。" rows={3} value={rationale} /><small>{rationale.trim().length} / 1,000</small></label>
       <button className="button button-quiet" disabled={isPending || !canSave} onClick={save} type="button">{submitting ? <LoaderCircle className="processing-spinner" size={14} /> : <FileCheck2 size={14} />}{submitting ? "正在保存…" : evidence.authority ? "更新评估" : "保存评估"}</button>
-      {message ? <p className="authority-message">{message}</p> : null}
+      {message ? <p aria-live="polite" className="authority-message" role="status">{message}</p> : null}
     </div>
   );
 }
@@ -126,6 +126,25 @@ export function ReliabilityPanel({
     !isConclusionAuthor &&
     !alreadyReviewedByActor &&
     reviewRationale.trim().length >= 10;
+  const readinessByCode = new Map(dossier.readiness.map((item) => [item.code, item.passed]));
+  const authorityIncomplete = [
+    "evidence_count",
+    "evidence_current",
+    "authority",
+    "strong_authority",
+    "independent_sources",
+  ].some((code) => !readinessByCode.get(code));
+  const independentReviewComplete = Boolean(readinessByCode.get("independent_review"));
+  const openStep = authorityIncomplete
+    ? "authority"
+    : !independentReviewComplete
+      ? "review"
+      : "release";
+  const statusTitle = dossier.readyToPublish
+    ? "已满足可引用版本门槛"
+    : independentReviewComplete
+      ? "已完成独立复核，仍有其他门槛"
+      : "当前状态：未完成独立复核";
 
   function submitIndependent() {
     if (!review) return;
@@ -139,11 +158,11 @@ export function ReliabilityPanel({
           rationale: reviewRationale,
         });
         if (!result.ok) {
-          setMessage(result.error.message);
+          setMessage(`复核未保存：${result.error.message} 当前状态未改变，可稍后重试。`);
           return;
         }
         setReviewRationale("");
-        setMessage("独立复核已保存；发布门槛已重新计算。");
+        setMessage("独立复核已保存；可引用版本门槛已重新计算。");
       } finally {
         setSubmittingReview(false);
       }
@@ -158,10 +177,10 @@ export function ReliabilityPanel({
       try {
         const result = await publishReliableKnowledgeAction({ claimId: dossier.claim.id });
         if (!result.ok) {
-          setMessage(result.error.message);
+          setMessage(`未发布：${result.error.message} 当前判断与材料未改变，可稍后重试。`);
           return;
         }
-        setMessage(`可靠知识版本 v${result.data.releaseNumber} 已冻结发布。`);
+        setMessage(`可引用版本 v${result.data.releaseNumber} 已冻结。`);
       } finally {
         setSubmittingPublish(false);
       }
@@ -172,9 +191,9 @@ export function ReliabilityPanel({
   return (
     <div className="reliability-layout">
       <section className="reliability-summary">
-        <div className="reliability-boundary"><ShieldCheck size={18} /><div><strong>发布的是证据边界明确的版本，不是永久真理</strong><p>后续出现反例、新证据或结论变化时，应重新调查并发布新版本；旧版本保持不可变审计历史。</p></div></div>
+        <div className="reliability-boundary"><ShieldCheck size={18} /><div><strong>{statusTitle}</strong><p>可以随时暂停，稍后从当前状态继续。原始记录、整理建议和人工判断仍可继续使用；未满足门槛前不会标记为可引用版本，也不代表 AI 已证明结论正确。后续出现反例或新材料时，应形成新版本，旧版本保留审计历史。</p></div></div>
         <div className="reliability-claim">
-          <span>可证伪主张</span><h2>{dossier.claim.statement}</h2>
+          <span>要验证的判断</span><h2>{dossier.claim.statement}</h2>
           <p><strong>证伪条件</strong>{dossier.claim.falsificationCriteria}</p>
         </div>
         {review ? (
@@ -182,46 +201,58 @@ export function ReliabilityPanel({
             <header><span>{assessmentLabels[review.assessment]}</span><small>结论 v{review.reviewNumber} · 作者 {review.reviewerName}</small></header>
             <p>{review.rationale}</p>{review.limitations ? <aside><strong>限制与未知</strong>{review.limitations}</aside> : null}
           </div>
-        ) : <div className="reliability-empty"><CircleAlert size={17} />当前还没有人工结论，不能进入可靠发布。</div>}
+        ) : <div className="reliability-empty"><CircleAlert size={17} />当前还没有人工判断。可以先返回补充材料，或暂停在这里；原始记录和整理结果不受影响。</div>}
+        <ol aria-label="内容层级" className="reliability-layers">
+          <li><strong>原始记录</strong><span>保留原文</span></li>
+          <li><strong>整理建议</strong><span>尚未写入判断</span></li>
+          <li><strong>人工判断</strong><span>{review ? "已经形成" : "尚未形成"}</span></li>
+          <li><strong>可引用版本</strong><span>{dossier.releases.length ? `已有 v${dossier.releases[0]?.releaseNumber}` : "尚未冻结"}</span></li>
+        </ol>
       </section>
 
-      <section className="reliability-section">
-        <div className="section-title"><div><p className="eyebrow">Source authority</p><h2>来源权威性</h2></div><span>{dossier.evidence.length} 条结论证据</span></div>
-        <p className="reliability-help">来源检查只证明摘录与快照匹配；这里另外记录发布主体、材料层级与局限。评估绑定 Evidence 当前版本，证据编辑后必须重做。</p>
+      <details className="reliability-section reliability-step" open={openStep === "authority"}>
+        <summary><span>第 1 步：来源层级与局限</span><small>{authorityIncomplete ? "下一步先处理这里" : "已满足当前门槛"} · {dossier.evidence.length} 条材料</small></summary>
+        <div className="reliability-step-body">
+        <p className="reliability-help">来源检查只证明摘录与快照匹配，不证明来源权威或结论正确。这里另外记录发布主体、材料层级与局限；评估绑定材料当前版本，材料编辑后必须重做。</p>
         <div className="authority-list">
           {dossier.evidence.map((evidence, index) => (
             <article className="authority-card" key={evidence.id}>
-              <header><span>证据 {index + 1} · {evidence.stance === "supports" ? "支持" : evidence.stance === "contradicts" ? "反驳" : "背景"}</span><small>Evidence v{evidence.version} · {evidence.isCurrent ? "快照有效" : "快照已变化"}</small></header>
+              <header><span>材料 {index + 1} · {evidence.stance === "supports" ? "支持" : evidence.stance === "contradicts" ? "反驳" : "背景"}</span><small>Evidence v{evidence.version} · {evidence.isCurrent ? "快照有效" : "快照已变化"}</small></header>
               <h3>{evidence.sourceTitle}</h3><blockquote>{evidence.excerpt}</blockquote>
               <div className="authority-meta"><span><Fingerprint size={12} />{evidence.sourceIdentity}</span>{evidence.finalUrl.startsWith("http") ? <a href={evidence.finalUrl} rel="noreferrer" target="_blank"><ExternalLink size={12} />来源快照</a> : <span><FileCheck2 size={12} />项目内附件快照</span>}</div>
               {evidence.authority ? <div className="authority-current"><BadgeCheck size={14} /><div><strong>{authorityLabels[evidence.authority.level]} · {evidence.authority.publisher}</strong><p>{evidence.authority.rationale}</p><small>{evidence.authority.assessorName} · {new Date(evidence.authority.createdAt).toLocaleString("zh-CN")}</small></div></div> : null}
               <AuthorityForm evidence={evidence} />
             </article>
           ))}
-          {!dossier.evidence.length ? <div className="reliability-empty">当前结论没有冻结证据快照。</div> : null}
+          {!dossier.evidence.length ? <div className="reliability-empty">当前判断没有冻结材料快照。可以返回判断与材料补充，或先暂停。</div> : null}
         </div>
-      </section>
+        </div>
+      </details>
 
-      <section className="reliability-section independent-review-section">
-        <div className="section-title"><div><p className="eyebrow">Separation of duties</p><h2>独立复核</h2></div><Scale size={21} /></div>
-        <p className="reliability-help">独立复核必须使用与结论作者不同的 go-user-system 登录账号。浏览器填写的姓名不能替代服务端身份。</p>
+      <details className="reliability-section reliability-step independent-review-section" open={openStep === "review"}>
+        <summary><span>第 2 步：另一位研究者复核</span><small>{independentReviewComplete ? "已完成" : "未复核，可暂停"}</small></summary>
+        <div className="reliability-step-body">
+        <p className="reliability-help">复核必须使用与判断作者不同的登录账号，浏览器填写的姓名不能替代服务端身份。没有第二位研究者时，状态会明确保持“未复核”；这不会删除或锁住原始记录与人工判断。</p>
         <div className="independent-review-identity"><span>当前身份</span><strong>{actor.name}</strong><small>{actor.authenticated ? actor.id : "未启用身份化登录，只能进行本地整理"}</small></div>
         {dossier.independentReviews.length ? <div className="independent-review-history">{dossier.independentReviews.map((item) => <article className={`is-${item.decision}${item.isStale ? " is-stale" : ""}`} key={item.id}><header><span>{item.decision === "approved" ? "批准发布" : "要求修改"}{item.isStale ? " · 输入已变化" : ""}</span><small>{item.reviewerName} · {new Date(item.createdAt).toLocaleString("zh-CN")}</small></header><p>{item.rationale}</p></article>)}</div> : null}
         <div className="independent-review-form">
-          {!actor.authenticated ? <p className="reliability-blocker"><CircleAlert size={14} />请先启用 go-user-system 登录，再由另一个账号复核。</p> : isConclusionAuthor ? <p className="reliability-blocker"><CircleAlert size={14} />当前账号是结论作者，不能复核自己的结论。</p> : alreadyReviewedByActor ? <p className="reliability-blocker"><ShieldCheck size={14} />当前账号已经复核过此结论版本；需要修改时应退回调查并形成新结论。</p> : null}
-          <label><span>复核决定（必填）</span><select disabled={isPending || !actor.authenticated || isConclusionAuthor || alreadyReviewedByActor} onChange={(event) => setDecision(event.target.value as typeof decision)} value={decision}><option value="approved">批准进入可靠发布</option><option value="changes_requested">要求退回修改</option></select></label>
+          {!actor.authenticated ? <p className="reliability-blocker"><CircleAlert size={14} />当前为未复核状态。可以暂停；准备形成可引用版本时，再由另一个登录账号复核。</p> : isConclusionAuthor ? <p className="reliability-blocker"><CircleAlert size={14} />当前为未复核状态：判断作者不能复核自己的结论。可以暂停，稍后请另一位研究者处理。</p> : alreadyReviewedByActor ? <p className="reliability-blocker"><ShieldCheck size={14} />当前账号已经复核过此判断版本；需要修改时应退回补充材料并形成新判断。</p> : null}
+          <label><span>复核决定（必填）</span><select disabled={isPending || !actor.authenticated || isConclusionAuthor || alreadyReviewedByActor} onChange={(event) => setDecision(event.target.value as typeof decision)} value={decision}><option value="approved">批准形成可引用版本</option><option value="changes_requested">要求退回修改</option></select></label>
           <label><span>复核依据（必填，10–2,000 字）</span><textarea disabled={!actor.authenticated || isConclusionAuthor || alreadyReviewedByActor} maxLength={2_000} onChange={(event) => setReviewRationale(event.target.value)} placeholder="说明是否检查了证伪条件、来源独立性、权威性、反例与适用范围。" rows={4} value={reviewRationale} /><small>{reviewRationale.trim().length} / 2,000</small></label>
           <button className="button button-dark" disabled={isPending || !canSubmitIndependent} onClick={submitIndependent} type="button">{submittingReview ? <LoaderCircle className="processing-spinner" size={15} /> : <Scale size={15} />}保存独立复核</button>
         </div>
-      </section>
+        </div>
+      </details>
 
-      <section className="reliability-section release-readiness-section">
-        <div className="section-title"><div><p className="eyebrow">Release gates</p><h2>可靠发布门槛</h2></div><span>{dossier.readiness.filter((item) => item.passed).length} / {dossier.readiness.length}</span></div>
+      <details className="reliability-section reliability-step release-readiness-section" open={openStep === "release"}>
+        <summary><span>第 3 步：可引用版本门槛</span><small>{dossier.readiness.filter((item) => item.passed).length} / {dossier.readiness.length} 已满足</small></summary>
+        <div className="reliability-step-body">
         <ul className="release-checklist">{dossier.readiness.map((item) => <li className={item.passed ? "is-passed" : "is-blocked"} key={item.code}>{item.passed ? <Check size={14} /> : <CircleDot size={14} />}<span>{item.label}</span></li>)}</ul>
-        <button className="button button-primary release-button" disabled={isPending || !dossier.readyToPublish} onClick={publish} type="button">{submittingPublish ? <LoaderCircle className="processing-spinner" size={16} /> : <BadgeCheck size={16} />}{submittingPublish ? "正在冻结发布快照…" : "冻结并发布可靠知识版本"}</button>
-        {message ? <p className="reliability-action-message">{message}</p> : null}
-        {dossier.releases.length ? <div className="release-history"><h3>不可变发布历史</h3>{dossier.releases.map((release) => <article key={release.id}><div><strong>可靠知识 v{release.releaseNumber}</strong><span>{release.publishedByName} · {new Date(release.createdAt).toLocaleString("zh-CN")}</span></div><code>{release.snapshotHash}</code></article>)}</div> : null}
-      </section>
+        <button className="button button-primary release-button" disabled={isPending || !dossier.readyToPublish} onClick={publish} type="button">{submittingPublish ? <LoaderCircle className="processing-spinner" size={16} /> : <BadgeCheck size={16} />}{submittingPublish ? "正在冻结可引用版本…" : "冻结为可引用版本"}</button>
+        {message ? <p aria-live="polite" className="reliability-action-message" role="status">{message}</p> : null}
+        {dossier.releases.length ? <div className="release-history"><h3>可引用版本历史</h3>{dossier.releases.map((release) => <article key={release.id}><div><strong>可引用版本 v{release.releaseNumber}</strong><span>{release.publishedByName} · {new Date(release.createdAt).toLocaleString("zh-CN")}</span></div><code>{release.snapshotHash}</code></article>)}</div> : null}
+        </div>
+      </details>
     </div>
   );
 }

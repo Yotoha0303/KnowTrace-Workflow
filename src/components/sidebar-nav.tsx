@@ -20,7 +20,6 @@ import { Archive, ArrowLeftRight, ContactRound, CreditCard, Inbox, Scale, Search
 const NAV_ITEMS = [
   { href: "/", label: "收集箱", Icon: Inbox },
   { href: "/archived", label: "已归档", Icon: Archive },
-  { href: "/claims", label: "主张库", Icon: Scale },
   { href: "/search", label: "知识检索", Icon: Search },
   { href: "/subjects", label: "对象时间线", Icon: ContactRound },
   { href: "/data-transfer", label: "数据迁移", Icon: ArrowLeftRight },
@@ -51,6 +50,12 @@ export function SidebarNav() {
           <NavItemContent label={label} Icon={Icon} />
         </Link>
       ))}
+      <details className="advanced-nav">
+        <summary>进阶</summary>
+        <Link href="/claims">
+          <NavItemContent label="可引用结论" Icon={Scale} />
+        </Link>
+      </details>
     </nav>
   );
 }

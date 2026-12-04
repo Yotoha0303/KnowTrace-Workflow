@@ -23,10 +23,10 @@ export default async function ReliabilityPage({
       <header className="collection-header reliability-page-header">
         <div>
           <Link className="back-link" href={`/captures/${dossier.claim.captureId}#claims`}>
-            <ArrowLeft size={16} /> 返回主张与证据
+            <ArrowLeft size={16} /> 返回判断与材料
           </Link>
-          <p className="eyebrow">Reliable knowledge release</p>
-          <h1>可靠发布审查</h1>
+          <p className="eyebrow">Optional citable version</p>
+          <h1>可引用版本审查</h1>
           <p>{dossier.claim.statement}</p>
         </div>
         <BadgeCheck size={32} />
