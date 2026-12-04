@@ -1,12 +1,14 @@
 # 贡献指南
 
-感谢你关注 KnowTrace-Workflow。项目优先接受范围清晰、行为可验证、不会模糊“记录、主张、证据与结论”边界的改动。
+感谢你关注 KnowTrace-Workflow。项目优先接受范围清晰、行为可验证、不会模糊“记录、主张、证据与结论”边界的改动。提交问题前，请搜索现有 Issues；较大的功能或行为变更请先开 Issue 讨论。所有贡献均按 [Apache License 2.0](LICENSE) 提供。
 
 ## 开始之前
 
 1. 对较大的功能或行为变更，先创建 Issue 说明目标、使用场景和验收方式。
 2. 不要提交真实 API Key、账号凭据、数据库备份、用户记录或证据附件。
 3. 保持一次 Pull Request 只解决一个主题，避免无关重构和依赖升级。
+
+问题与变更请求请使用仓库的 [Issue 模板](https://github.com/Yotoha0303/KnowTrace-Workflow/issues/new/choose)。安全漏洞请按 [SECURITY.md](SECURITY.md) 私下报告，不要创建公开 Issue。
 
 ## 本地开发
 
@@ -67,6 +69,8 @@ docker compose --project-directory .   --env-file .env --env-file .env.observabi
 - 列出修改文件和实际执行的验证命令。
 - UI 变化请附截图，但先移除真实姓名、记录正文、密钥和其他隐私信息。
 - 新增行为应同步更新测试与相关文档。
+
+提交前请确认 Pull Request 中的验证与差异说明完整；安全问题请勿放入 PR。
 
 提交代码即表示你同意按照项目的 [Apache License 2.0](LICENSE) 提供该贡献。
 

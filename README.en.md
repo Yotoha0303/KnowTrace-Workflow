@@ -1,12 +1,14 @@
 # KnowTrace-Workflow
 
-> AI-assisted knowledge workflow with traceable evidence, human verification, self-hosted deployment, and full-stack observability.
+KnowTrace-Workflow helps turn original notes into organized, traceable knowledge. AI can assist with summaries and claim candidates, while people review evidence and control conclusions. It is a structured knowledge workflow, not an autonomous truth engine or a RAG/vector-search product.
 
-[中文 README](README.md)
+**Status and limits:** The project is under active development. Self-hosting assets exist, but the full self-hosted observability deployment has not been recently revalidated. The intended deployment audience is trusted small groups or protected networks, not anonymous public traffic. Multi-region resilience, formal SLAs, RAG/vector retrieval, and AI-made final truth judgments are not claimed.
 
-## Project Positioning
+**Try it:** [Open the online demo](https://knowtrace-workflow.vercel.app). For self-hosting, see the [Lite deployment guide](deploy/lite/README.md); it uses Docker Compose and defaults the AI provider to `mock`. Read the [security policy](SECURITY.md) before considering public exposure.
 
-KnowTrace-Workflow is a record-first knowledge workflow system for individuals and trusted small groups.
+**Contribute:** [Contribution guide](CONTRIBUTING.md) · [Report a bug](https://github.com/Yotoha0303/KnowTrace-Workflow/issues/new?template=bug_report.yml) · [Request a feature](https://github.com/Yotoha0303/KnowTrace-Workflow/issues/new?template=feature_request.yml) · [Security policy](SECURITY.md) · [Privately report a vulnerability](https://github.com/Yotoha0303/KnowTrace-Workflow/security/advisories/new)
+
+[中文 README](README.md) · [Documentation index](docs/README.md) · [Apache-2.0 License](LICENSE)
 
 ```text
 Original Record → AI Assistance → Claim / Evidence → Source Check → Human Conclusion → Independent Review → Reliable Publication
@@ -14,16 +16,18 @@ Original Record → AI Assistance → Claim / Evidence → Source Check → Huma
 
 AI suggestions are bound to specific record versions and cannot silently overwrite original records. Final conclusions, independent review, and reliable publication remain human-controlled.
 
-The system ships as a **full-stack TypeScript application + an independent Go authentication service + a multi-engine data layer + a containerized observability stack**. It is designed for **lightweight, resource-constrained environments**: a single 2 vCPU server carries the application, authentication, monitoring, and logging stacks together, while the architecture keeps a clear path to horizontal scaling.
+The application is a full-stack TypeScript system with an independent Go authentication service. The Lite self-hosted Compose setup uses a single PostgreSQL instance and Redis; the full observability deployment is a separate, heavier option and has not been recently revalidated.
 
 ## Business Problems Addressed
 
-| Problem | How it shows up elsewhere | This project's approach |
+Common problems in knowledge workflows include cumbersome capture, difficulty organizing accumulated material, limited reproducibility of AI processing, and AI conclusions that overstep human review. KnowTrace-Workflow's workflow is designed to address these concerns:
+
+| Problem | Common symptom | Project approach |
 | --- | --- | --- |
-| **Capture is interrupted by organization demands** | Titles, categories, and templates required before saving — ideas are lost at the entry point | One focused input box with no required fields; time and subject are optional |
-| **Accumulated content cannot be placed** | Keywords, experiences, observations, and research questions blur together | Three orthogonal dimensions (category, content type, subject); one record can belong to many categories |
-| **AI processing is not reproducible** | Only the final output is kept; nobody can say which source version, model, or prompt was used | Every call is persisted as an AI Run bound to an input snapshot and content hash; suggestions are tied to a record version and go stale on drift |
-| **AI conclusions overstep** | AI rewrites authoritative data directly; human review becomes decorative | AI produces only `pending` candidates; acceptance is a second, independently authorized action that never writes authoritative data directly |
+| **Capture is interrupted by organization demands** | Titles, categories, or templates required before saving can make people lose ideas at the entry point | One focused input box with no required fields; time and subject are optional |
+| **Accumulated content is hard to organize** | Keywords, experiences, observations, and research questions blur together | Category, content type, and subject are separate dimensions; one record can belong to multiple categories |
+| **AI processing is hard to reproduce** | Final output alone does not show which source version, model, or prompt was used | Each call is persisted as an AI Run bound to an input snapshot and content hash; suggestions are tied to a record version and become stale when it changes |
+| **AI conclusions overstep review** | AI rewrites authoritative data directly, reducing human review to a formality | AI produces only `pending` candidates; acceptance is a separate authorized action and does not directly write authoritative data |
 
 ## System Capabilities
 

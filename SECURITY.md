@@ -1,55 +1,31 @@
-# 安全策略
+# Security Policy
 
-## 支持范围
+## Supported versions and deployment boundary
 
-KnowTrace-Workflow 当前处于持续开发阶段，只维护默认分支上的最新代码。
+KnowTrace-Workflow is under active development; only the latest code on the default branch is maintained.
 
-**默认姿态**：面向本机或受保护的可信网络。仓库里的默认 `compose.yaml` 只把应用绑到
-`127.0.0.1`，不带反向代理、TLS 或对外监听——**直接把它暴露到公网是不安全的**。
+The default posture is local use or a protected, trusted network. The repository's default `compose.yaml` binds the application to `127.0.0.1` and does not provide a reverse proxy, TLS termination, or public-facing listener. Do not expose that setup directly to the internet.
 
-**公网部署的前提条件**（三项都完成才可对外）：
+Before any public exposure, deployers must independently configure HTTPS and security headers, restrict internal services to loopback/private networking, block internal metrics at the public edge, enforce authentication, and secure SSH and operational monitoring. This list is not a security certification. Compliance assessments, penetration testing, and capacity validation are outside the current stated scope. The intended deployment is for trusted small groups or protected networks, not an anonymous public multi-tenant service.
 
-1. **HTTPS 终结**：由反向代理提供证书与安全响应头（HSTS、`X-Content-Type-Options`、`Referrer-Policy`，并隐藏 `Server`）。
-2. **网络隔离**：应用、认证服务、数据库与监控组件全部只监听 `127.0.0.1`，仅反向代理与 SSH 对外；内部指标端点不得经由公网边缘转发。
-3. **部署加固**：SSH 强化配置、认证强制启用（`AUTH_ENABLED=true`）、指标端点鉴权，以及运维侧的巡检与告警。
+The Lite Compose configuration includes development-oriented default secrets and disables secure cookies. Change all credentials and secrets, configure HTTPS and secure cookies appropriately, and review the deployment before use beyond a protected local environment. See the [Lite deployment guide](deploy/lite/README.md).
 
-**本项目的参考部署**（`https://knowtrace.duckdns.org`）已完整落实上述三项：
-Caddy 终结 TLS 与安全头、nginx 与全部后端仅绑本机、`/api/metrics` 在边缘显式返回 404 并在应用侧要求 Bearer Token、
-认证强制启用、Prometheus/Alertmanager 告警链路在线。
-配置见 `deploy/` 与 `compose.observability.yaml`，运维细节见 `docs/16-stage3-observability.md`。
+## Report a vulnerability privately
 
-加固完成后，部署形态与安全边界如下：
+Use GitHub [Private vulnerability reporting](https://github.com/Yotoha0303/KnowTrace-Workflow/security/advisories/new). Do not report vulnerabilities in public Issues or Pull Requests. Do not include real credentials, production databases, user content, evidence attachments, or personally identifying information.
 
-| 项目 | 状态 |
-| --- | --- |
-| HTTPS / 安全响应头 / 边缘指标阻断 / 认证强制启用 | 已落实（上表三项前提） |
-| 网络暴露面 | 公网仅反向代理与 SSH 两个端口，其余全部绑回环 |
-| 备份加密与异地通道 | 加密归档 + SHA-256 校验，判据落在可解密、可校验 |
-| 合规认证、渗透测试、容量验证 | **不在当前范围内** |
+Include, where safe:
 
-> **托管边界**：本项目的设计目标是**自托管的可信环境**——个人、小群体，
-> 或由反向代理、VPN、网络策略保护的部署。它不是面向匿名公众的多租户托管服务，
-> 这条边界由产品模型决定（无组织邀请、无计费、无细粒度角色），
-> 不是尚未完成的加固项。需要面向公众提供服务时，应在上述三项前提之外
-> 另行完成合规、渗透测试与容量验证。
+- The affected commit or version and deployment context.
+- Minimal reproduction steps and the expected and actual behavior.
+- The security impact and any mitigation already attempted.
+- Logs or screenshots only after removing secrets and private data.
 
-## 私下报告漏洞
+The maintainer will assess the report and determine the scope and disclosure approach. No response-time or remediation guarantee is stated here. Avoid public disclosure of vulnerability details before coordination.
 
-请使用 GitHub 的 [Private vulnerability reporting](https://github.com/Yotoha0303/KnowTrace-Workflow/security/advisories/new) 提交安全问题。不要创建公开 Issue，也不要附带真实密钥、生产数据库、用户内容或可识别个人的信息。
+## Deployment responsibilities
 
-报告中建议包含：
-
-- 受影响的提交或版本；
-- 最小复现步骤与影响范围；
-- 已尝试的缓解方式；
-- 去除敏感数据后的日志或截图。
-
-维护者会先确认收到报告，再评估影响、修复范围和披露时间。修复发布前请避免公开漏洞细节。
-
-## 部署者责任
-
-- 首次启动后立即修改初始化管理员密码；
-- 为数据库和 JWT 使用独立随机密钥，不提交 `.env`；
-- 通过 HTTPS、反向代理、网络隔离和防火墙限制访问；
-- 将数据库备份、认证数据和 `data/uploads` 视为敏感数据；
-- 只在明确需要时配置真实 AI Provider Key，并定期轮换。
+- Replace initial or default credentials and use unique, strong secrets.
+- Keep `.env` and other secrets out of version control.
+- Limit network access and protect database, authentication, and uploaded evidence data.
+- Configure an AI provider key only when needed, and keep it private.

@@ -1,0 +1,43 @@
+---
+name: Feature request
+description: Suggest a focused improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include passwords, API keys, private user data, database dumps, or private evidence. For security vulnerabilities, use the private reporting link in SECURITY.md.
+  - type: textarea
+    id: need
+    attributes:
+      label: User need
+      description: What task or problem would this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the smallest useful change.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior and acceptance criteria
+      description: How should a user verify that this is working?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Relevant environment
+      description: App version/commit, operating system, and deployment mode, if applicable.
+    validations:
+      required: false
+  - type: textarea
+    id: verification
+    attributes:
+      label: Evidence or prior verification
+      description: Include examples or sanitized evidence. Do not include secrets or private data.
+    validations:
+      required: false

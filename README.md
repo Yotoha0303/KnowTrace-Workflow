@@ -1,40 +1,30 @@
 # KnowTrace-Workflow
 
+KnowTrace-Workflow 用于把原始记录整理为可追溯的知识。AI 可以辅助生成摘要和主张候选，但证据审查与最终结论由人掌控。它是结构化知识工作流，不是自主判定真伪的引擎，也不是 RAG/向量检索产品。
+
+**状态与边界：**项目仍在持续开发。仓库包含自托管资产，但完整自托管可观测部署尚未近期重新验证。目标使用场景是可信小群体或受保护网络，而非匿名公网访问；不宣称多区域韧性、正式 SLA、RAG/向量检索或由 AI 独立作出最终真实性判断。
+
+**体验：**[打开在线演示](https://knowtrace-workflow.vercel.app)。自托管请看 [Lite 部署指南](deploy/lite/README.md)：使用 Docker Compose，AI Provider 默认是 `mock`。公网部署前请先阅读 [安全策略](SECURITY.md)。
+
+**贡献：**[贡献指南](CONTRIBUTING.md) · [提交缺陷](https://github.com/Yotoha0303/KnowTrace-Workflow/issues/new?template=bug_report.yml) · [建议功能](https://github.com/Yotoha0303/KnowTrace-Workflow/issues/new?template=feature_request.yml) · [安全策略](SECURITY.md) · [私下报告漏洞](https://github.com/Yotoha0303/KnowTrace-Workflow/security/advisories/new)
+
+[English README](README.en.md) · [文档索引](docs/README.md) · [Apache-2.0 许可证](LICENSE)
+
 ![KnowTrace-Workflow 主页面](./images/knowtrace_main_1.png)
 
-<p align="center">
-  <a href="https://github.com/Yotoha0303/KnowTrace-Workflow/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Yotoha0303/KnowTrace-Workflow/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/Yotoha0303/KnowTrace-Workflow/actions/workflows/production-health-check.yml"><img alt="Production Health & Smoke Check" src="https://github.com/Yotoha0303/KnowTrace-Workflow/actions/workflows/production-health-check.yml/badge.svg"></a>
-  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-black?logo=next.js">
-  <img alt="Go 1.25" src="https://img.shields.io/badge/Go-1.25-00ADD8?logo=go">
-  <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white">
-  <a href="https://knowtrace-workflow.vercel.app"><img alt="Deployed on Vercel" src="https://img.shields.io/badge/Frontend-Vercel-black?logo=vercel"></a>
-  <a href="https://go-user-system.onrender.com/readyz"><img alt="Auth on Render" src="https://img.shields.io/badge/Auth-Render-46E3B7?logo=render&logoColor=black"></a>
-  <img alt="Database Supabase" src="https://img.shields.io/badge/Database-Supabase-3ECF8E?logo=supabase&logoColor=white">
-  <a href="LICENSE"><img alt="Apache-2.0 License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
-  <a href="https://github.com/Yotoha0303/KnowTrace-Workflow/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/Yotoha0303/KnowTrace-Workflow"></a>
-</p>
 
-> 🚀 **Live Demo 在线体验**：[https://knowtrace-workflow.vercel.app](https://knowtrace-workflow.vercel.app)
->
-> 体验账号可直接通过登录页注册，或使用内置演示账号浏览。生产环境由 **Vercel**（前端）+ **Render**（Go 认证后端）+ **Supabase**（PostgreSQL 18 云数据库）持续承载并运行自动化巡检。
 
-KnowTrace-Workflow 是一个**“记录优先、AI 辅助整理、证据可追溯”**的认知溯源与可靠知识管理工作流系统（Cognitive Tracing & Verifiable Knowledge Workflow System）。
-
-它首先保存用户的原始记录，再通过 AI 提供分类、摘要、主张候选、证据审查和主题综合等辅助能力。AI 输出与具体记录版本强绑定，不能未经人工确认覆盖原始内容；最终结论、独立复核和可靠发布始终由人掌控。
-
-系统以**全栈 TypeScript 应用 + 独立 Go 认证微服务 + 多引擎数据层 + 全生命周期可观测体系**交付。支持**云原生生产矩阵（Vercel + Render + Supabase）**与**极简资源集约型自托管（2 vCPU VPS 单机 12 容器编排）**双轨部署形态。
 
 ## 业务痛点
 
-知识工作流类产品普遍卡在四个地方，KnowTrace-Workflow 针对性地给出了工程解：
+知识工作流类产品的常见问题包括：记录入口过于繁琐、积累的内容难以归类、AI 处理过程不易复现，以及 AI 结论可能越过人工审核。KnowTrace-Workflow 的工作流旨在应对这些问题：
 
-| 痛点 | 行业常见表现 | 本项目的处理方式 |
+| 痛点 | 常见表现 | 项目处理方式 |
 | --- | --- | --- |
 | **记录动作被整理要求打断** | 保存前必须填标题、选分类、套模板，于是想法在入口就流失了 | 单一聚焦输入框，零必填字段；发生时间与描述对象可选填，保存即完成 |
 | **内容积累后无法归位** | 关键词、经历、观察、研究问题混在一起，越攒越乱 | 分类、内容类型、描述对象三套正交维度；一条记录可属多个分类 |
-| **AI 处理过程不可复现** | 只留最终结果，无法回答「用了哪版原文、哪个模型、哪版 Prompt」 | 每次调用持久化为 AI Run，绑定输入快照与内容哈希；建议与记录版本强关联，版本漂移即判 stale |
-| **AI 结论越权** | AI 直接改写正式数据，人工审核沦为摆设 | AI 只产出 `pending` 候选；采纳是第二次独立鉴权动作，且从不直接写正式数据 |
+| **AI 处理过程不易复现** | 只留最终输出，难以确认使用了哪版原文、模型或 Prompt | 每次调用保存为 AI Run，绑定输入快照与内容哈希；建议绑定记录版本，内容变化后会标记为过期 |
+| **AI 结论越过审核** | AI 直接改写正式数据，人工审核形同虚设 | AI 只生成 `pending` 候选；采纳需独立授权操作，不直接写入正式数据 |
 
 ## 系统能力
 
@@ -285,18 +275,3 @@ Compose 部署
 | 真实验证路径 | [`docs/21-path-to-100-percent.md`](docs/21-path-to-100-percent.md) |
 | 团队接手视角 | [`docs/22-团队视角-接手与协作.md`](docs/22-团队视角-接手与协作.md) |
 | 用户信任边界 | [`docs/23-用户视角-使用与信任边界.md`](docs/23-用户视角-使用与信任边界.md) |
-
-## 工程原则
-
-- **写完 ≠ 验证通过**：代码存在不能代替真实运行证据。
-- **备份 ≠ 恢复**：只有经过隔离恢复验证的备份才具有明确恢复价值。
-- **监控 ≠ SRE**：Metrics、Logs、Traces 必须服务于发现、定位和恢复。
-- **自动化建立在理解之上**：先手工验证流程，再自动化。
-- **结论可证伪**：每条能力都标注证据等级，不把「已实现」写成「已验证」。
-- **可靠性优先于技术堆叠**：优先解决已经出现的故障和验证缺口。
-
-## 开源
-
-KnowTrace-Workflow 自有代码采用 [Apache License 2.0](LICENSE)。
-
-GitHub：<https://github.com/Yotoha0303/KnowTrace-Workflow>
