@@ -146,6 +146,9 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
 .composer-title { margin-bottom: 8px; font: 650 21px/1.35 Georgia, "Songti SC", serif; }
 .composer-title::placeholder, .capture-composer textarea::placeholder { color: #a2a8a4; }
 .capture-composer textarea { min-height: 125px; font-size: 15px; line-height: 1.75; }
+.capture-optional-fields { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ecece6; }
+.capture-optional-fields > summary { color: #536059; font-size: 13px; font-weight: 700; cursor: pointer; }
+.capture-optional-fields[open] > summary { margin-bottom: 14px; }
 .capture-context-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, .58fr); gap: 9px; padding: 14px 0; border-top: 1px solid #ecece6; }
 .capture-context-fields label { display: grid; gap: 6px; }
 .capture-context-fields span, .capture-context-grid .field > span { display: flex; align-items: center; gap: 6px; color: #68736d; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }

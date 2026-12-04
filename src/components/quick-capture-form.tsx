@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { ArrowUpRight, CalendarClock, Check, Contact, Sparkles } from "lucide-react";
 
 import { createCaptureAction } from "@/app/actions";
@@ -29,27 +29,22 @@ function createIdempotencyKey(): string {
   return `capture-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function QuickCaptureForm({
-  categories,
-  defaultOccurredAt,
-}: {
-  categories: CategoryDTO[];
-  defaultOccurredAt: string;
-}) {
+export function QuickCaptureForm({ categories }: { categories: CategoryDTO[] }) {
   const [content, setContent] = useState("");
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
-  const [occurredAt, setOccurredAt] = useState(defaultOccurredAt);
+  const [occurredAt, setOccurredAt] = useState("");
   const [contentType, setContentType] = useState<ContentType>("unknown");
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [message, setMessage] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [invalidOccurredAt, setInvalidOccurredAt] = useState(false);
+  const occurredAtInput = useRef<HTMLInputElement>(null);
+  const pendingRef = useRef(false);
+  const idempotency = useRef<{ draft: string; key: string } | null>(null);
 
-  // 「能不能提交」的**唯一判据**，按钮与快捷键共用。
-  //
-  // 为什么必须共用：`form.requestSubmit()` 不带参数时**会绕过提交按钮的 disabled**，
-  // 所以空内容按快捷键也会触发提交——这是 2026-10-01 写测试时才抓到的真实缺陷
-  // （测试「空内容不提交」失败）。把条件抽出来，两处引用同一个值就不会再漂移。
+  // Button and Ctrl/⌘+Enter share this gate; requestSubmit() can bypass a disabled button.
   const canSubmit = !isPending && content.trim().length > 0;
 
   function toggleCategory(id: string) {
@@ -60,32 +55,64 @@ export function QuickCaptureForm({
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canSubmit || pendingRef.current) return;
+
+    const occurredAtValue = occurredAtInput.current?.value ?? occurredAt;
+    // Invalid datetime-local input is sanitized to "" by browsers; badInput is the
+    // signal that distinguishes it from intentionally leaving the field blank.
+    const hasBadOccurredAtInput = occurredAtInput.current?.validity.badInput ?? false;
+    const occurredAtIso = occurredAtValue ? dateTimeLocalToIso(occurredAtValue) : new Date().toISOString();
+    if (hasBadOccurredAtInput || !occurredAtIso) {
+      setInvalidOccurredAt(true);
+      setDetailsOpen(true);
+      setMessage("发生时间无效，请修正后再保存。尚未保存。");
+      requestAnimationFrame(() => occurredAtInput.current?.focus());
+      return;
+    }
+
+    setInvalidOccurredAt(false);
+    const draft = JSON.stringify({
+      content,
+      title,
+      subject,
+      occurredAt: occurredAtValue,
+      contentType,
+      categoryIds: [...categoryIds].sort(),
+    });
+    if (!idempotency.current || idempotency.current.draft !== draft) {
+      idempotency.current = { draft, key: createIdempotencyKey() };
+    }
+    const idempotencyKey = idempotency.current.key;
+
+    pendingRef.current = true;
     setMessage("");
     startTransition(async () => {
-      const occurredAtIso = dateTimeLocalToIso(occurredAt);
-      if (!occurredAtIso) {
-        setMessage("请选择有效的发生时间。");
-        return;
+      try {
+        const result = await createCaptureAction({
+          title: title || null,
+          subject: subject || null,
+          content,
+          occurredAt: occurredAtIso,
+          contentType,
+          categoryIds,
+          idempotencyKey,
+        });
+        if (!result.ok) {
+          if (result.error.fieldErrors?.subject || result.error.fieldErrors?.occurredAt) {
+            setDetailsOpen(true);
+          }
+          setInvalidOccurredAt(Boolean(result.error.fieldErrors?.occurredAt));
+          setMessage(
+            `${result.error.fieldErrors?.subject?.[0] ?? result.error.fieldErrors?.occurredAt?.[0] ?? result.error.fieldErrors?.content?.[0] ?? result.error.message} 尚未保存。`,
+          );
+          return;
+        }
+        window.location.replace(`/captures/${result.data.id}`);
+      } catch {
+        setMessage("保存失败，记录尚未保存，请重试。");
+      } finally {
+        pendingRef.current = false;
       }
-      const result = await createCaptureAction({
-        title: title || null,
-        subject: subject || null,
-        content,
-        occurredAt: occurredAtIso,
-        contentType,
-        categoryIds,
-        idempotencyKey: createIdempotencyKey(),
-      });
-      if (!result.ok) {
-        setMessage(
-          result.error.fieldErrors?.subject?.[0] ??
-            result.error.fieldErrors?.occurredAt?.[0] ??
-            result.error.fieldErrors?.content?.[0] ??
-            result.error.message,
-        );
-        return;
-      }
-      window.location.replace(`/captures/${result.data.id}`);
     });
   }
 
@@ -94,23 +121,11 @@ export function QuickCaptureForm({
       <div className="composer-kicker">
         <Sparkles size={15} /> 快速记录
       </div>
-      <input
-        className="composer-title"
-        maxLength={200}
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder="标题可以稍后再补"
-        value={title}
-      />
       <textarea
+        aria-label="记录正文"
         autoFocus
         maxLength={20_000}
         onChange={(event) => setContent(event.target.value)}
-        // Ctrl/Cmd + Enter 提交。用 requestSubmit 而不是直接调 submit()，
-        // 这样走的是与点按钮**完全相同**的路径（含原生校验与 disabled 状态）。
-        //
-        // 为什么加：docs/02-user-flows.md:20 一直写着「点击保存/使用快捷键」，
-        // 但 2026-10-01 全仓库检索确认**没有任何快捷键实现**。
-        // 「先保存，后整理」是产品原则第 1 条，入口越省力越符合定位。
         onKeyDown={(event) => {
           if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
@@ -121,72 +136,94 @@ export function QuickCaptureForm({
         rows={6}
         value={content}
       />
+      <details
+        className="capture-optional-fields"
+        onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+        open={detailsOpen}
+      >
+        <summary>补充信息（可选）</summary>
+        <input
+          aria-label="标题"
+          className="composer-title"
+          maxLength={200}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="标题可以稍后再补"
+          value={title}
+        />
+        <div className="capture-context-fields">
+          <label>
+            <span><Contact size={14} /> 描述对象</span>
+            <input
+              aria-label="描述对象"
+              maxLength={200}
+              onChange={(event) => setSubject(event.target.value)}
+              placeholder="例如：某公司、某个人、某个项目"
+              value={subject}
+            />
+          </label>
+          <label>
+            <span><CalendarClock size={14} /> 发生时间</span>
+            <input
+              aria-label="发生时间"
+              aria-describedby={invalidOccurredAt ? "quick-capture-message" : undefined}
+              aria-invalid={invalidOccurredAt}
+              ref={occurredAtInput}
+              onChange={(event) => {
+                setOccurredAt(event.target.value);
+                setInvalidOccurredAt(false);
+                setMessage("");
+              }}
+              step={60}
+              type="datetime-local"
+              value={occurredAt}
+            />
+          </label>
+        </div>
 
-      <div className="capture-context-fields">
-        <label>
-          <span><Contact size={14} /> 描述对象</span>
-          <input
-            aria-label="描述对象"
-            maxLength={200}
-            onChange={(event) => setSubject(event.target.value)}
-            placeholder="例如：某公司、某个人、某个项目"
-            value={subject}
-          />
-        </label>
-        <label>
-          <span><CalendarClock size={14} /> 发生时间</span>
-          <input
-            aria-label="发生时间"
-            onChange={(event) => setOccurredAt(event.target.value)}
-            required
-            step={60}
-            type="datetime-local"
-            value={occurredAt}
-          />
-        </label>
-      </div>
-
-      <div className="composer-options">
-        <label>
-          <span>内容类型</span>
-          <select
-            onChange={(event) => setContentType(event.target.value as ContentType)}
-            value={contentType}
-          >
-            {CONTENT_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {CONTENT_TYPE_LABELS[type]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {categories.length ? (
-          <details className="category-picker">
-            <summary>
-              分类 {categoryIds.length ? `· ${categoryIds.length}` : ""}
-            </summary>
-            <div className="category-picker-menu">
-              {categories.map((category) => (
-                <button
-                  className={categoryIds.includes(category.id) ? "selected" : ""}
-                  key={category.id}
-                  onClick={() => toggleCategory(category.id)}
-                  type="button"
-                >
-                  <Check size={14} /> {category.name}
-                </button>
+        <div className="composer-options">
+          <label>
+            <span>内容类型</span>
+            <select
+              aria-label="内容类型"
+              onChange={(event) => setContentType(event.target.value as ContentType)}
+              value={contentType}
+            >
+              {CONTENT_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {CONTENT_TYPE_LABELS[type]}
+                </option>
               ))}
-            </div>
-          </details>
-        ) : null}
-      </div>
+            </select>
+          </label>
+          {categories.length ? (
+            <details className="category-picker">
+              <summary>
+                分类 {categoryIds.length ? `· ${categoryIds.length}` : ""}
+              </summary>
+              <div className="category-picker-menu">
+                {categories.map((category) => (
+                  <button
+                    aria-pressed={categoryIds.includes(category.id)}
+                    className={categoryIds.includes(category.id) ? "selected" : ""}
+                    key={category.id}
+                    onClick={() => toggleCategory(category.id)}
+                    type="button"
+                  >
+                    <Check size={14} /> {category.name}
+                  </button>
+                ))}
+              </div>
+            </details>
+          ) : null}
+        </div>
+      </details>
 
       <div className="composer-footer">
-        <span className={message ? "form-error" : "composer-hint"}>
+        <span aria-live="polite" className={message ? "form-error" : "composer-hint"} id="quick-capture-message">
           {message || `${content.length.toLocaleString()} / 20,000 · Ctrl/⌘ + Enter 保存`}
         </span>
         <button className="button button-primary" disabled={!canSubmit} type="submit">
-          {isPending ? "保存中…" : "保存并整理"} <ArrowUpRight size={16} />
+          {isPending ? "保存中…" : "保存"} <ArrowUpRight size={16} />
         </button>
       </div>
     </form>
