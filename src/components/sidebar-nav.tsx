@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useLinkStatus } from "next/link";
-import { Archive, ArrowLeftRight, ContactRound, Inbox, Scale, Search } from "lucide-react";
+import { Archive, ArrowLeftRight, ContactRound, CreditCard, Inbox, Scale, Search } from "lucide-react";
 
 /**
  * 侧边栏主导航 —— 客户端组件，唯一目的是给出**导航 pending 态**。
@@ -24,6 +24,7 @@ const NAV_ITEMS = [
   { href: "/search", label: "知识检索", Icon: Search },
   { href: "/subjects", label: "对象时间线", Icon: ContactRound },
   { href: "/data-transfer", label: "数据迁移", Icon: ArrowLeftRight },
+  { href: "/account#billing", label: "订阅", Icon: CreditCard },
 ] as const;
 
 /**

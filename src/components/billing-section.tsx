@@ -31,7 +31,7 @@ export function BillingSection(props: Props) {
     }
   }
   const subscribed = props.status && ["active", "trialing", "past_due"].includes(props.status);
-  return <section className="account-card" aria-labelledby="billing-heading">
+  return <section className="account-card billing-section" id="billing" aria-labelledby="billing-heading">
     <div className="account-card-heading"><div><h2 id="billing-heading">订阅</h2><p>月订阅，价格与税费在结账页确认。记录、搜索与数据导出继续免费可用。</p></div></div>
     {!props.enabled ? <p role="status">未启用：{props.disabledReason}</p> : props.loadError ? <p role="alert">订阅状态暂时无法读取，请稍后刷新；这不影响记录、搜索与数据导出。</p> : <>
       <p>当前状态：{subscribed ? `月订阅（${props.status}）` : "免费方案"}</p>

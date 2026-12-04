@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Archive, ArrowLeftRight, ContactRound, Inbox, Menu, Scale, Search, Settings2, UserRound } from "lucide-react";
+import { Archive, ArrowLeftRight, ContactRound, CreditCard, Inbox, Menu, Scale, Search, Settings2, UserRound } from "lucide-react";
 import { useRef } from "react";
 
 import { LogoutButton } from "@/components/logout-button";
@@ -59,6 +59,9 @@ export function MobileNavDrawer({
           </Link>
           <Link href="/categories" onClick={closeDrawer}>
             <Settings2 size={18} /> 分类管理
+          </Link>
+          <Link href="/account#billing" onClick={closeDrawer}>
+            <CreditCard size={18} /> 订阅
           </Link>
         </nav>
 
