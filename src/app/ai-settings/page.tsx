@@ -1,4 +1,5 @@
 import { AISettingsPanel } from "@/components/ai-settings-panel";
+import { getAIDeploymentMode } from "@/server/ai/deployment-mode";
 
 export const metadata = { title: "AI 配置" };
 
@@ -14,7 +15,7 @@ export default function AISettingsPage() {
           </p>
         </div>
       </header>
-      <AISettingsPanel />
+      <AISettingsPanel deploymentMode={getAIDeploymentMode()} />
     </div>
   );
 }

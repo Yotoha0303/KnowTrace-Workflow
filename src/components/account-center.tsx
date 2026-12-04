@@ -24,9 +24,11 @@ import {
   type Role,
 } from "@/features/auth/go-user-system";
 import { AISettingsAccountLink } from "@/components/ai-settings-panel";
+import type { AIDeploymentMode } from "@/features/ai-processing/deployment-mode";
 import { PasswordInput } from "@/components/password-input";
 
 type Props = {
+  aiDeploymentMode?: AIDeploymentMode;
   adminLoadError: string | null;
   authorization: AuthorizationInfo;
   notice: string | null;
@@ -39,6 +41,7 @@ type Props = {
 const initialState: AccountActionState = { status: "idle", message: "" };
 
 export function AccountCenter({
+  aiDeploymentMode = "local",
   adminLoadError,
   authorization,
   notice,
@@ -96,7 +99,7 @@ export function AccountCenter({
         </div>
       </section>
 
-      <AISettingsAccountLink />
+      <AISettingsAccountLink deploymentMode={aiDeploymentMode} />
 
       <div className="account-grid">
         <section className="account-card">

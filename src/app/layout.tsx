@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 
@@ -9,6 +9,11 @@ import { isAuthEnabled } from "@/features/auth/go-user-system";
 import { listActorWorkspaces } from "@/features/workspace/service";
 
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://knowtrace-workflow.vercel.app"),

@@ -7,6 +7,7 @@ import { ClaimWorkflowPanel } from "@/components/claim-workflow-panel";
 import { SimilarCapturePanel } from "@/components/similar-capture-panel";
 import { getCaptureDetail, listCategories } from "@/features/capture/queries";
 import { findSimilarCaptures } from "@/features/similarity/queries";
+import { getAIDeploymentMode } from "@/server/ai/deployment-mode";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,7 @@ export default async function CapturePage({
         <strong>下一步：</strong>先确认原始记录；需要时再整理这条记录。相关材料、判断与证据、历史版本都在下方按需展开。
       </p>
       <CaptureWorkspace
+        aiDeploymentMode={getAIDeploymentMode()}
         capture={capture}
         categories={categories}
         key={`workspace-${capture.version}-${capture.aiHistory[0]?.id ?? "none"}`}

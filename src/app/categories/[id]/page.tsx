@@ -7,6 +7,7 @@ import { listCaptures } from "@/features/capture/queries";
 import { getCategoryDossier } from "@/features/classification/queries";
 import { TopicSynthesisPanel } from "@/components/topic-synthesis-panel";
 import { getTopicSynthesisState } from "@/features/topic-synthesis/queries";
+import { getAIDeploymentMode } from "@/server/ai/deployment-mode";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,7 @@ export default async function CategoryPage({
       </section>
 
       <TopicSynthesisPanel
+        aiDeploymentMode={getAIDeploymentMode()}
         categoryId={category.id}
         currentCaptureCount={synthesis.currentCaptureCount}
         history={synthesis.history}

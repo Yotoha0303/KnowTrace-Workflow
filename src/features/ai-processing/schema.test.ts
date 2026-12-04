@@ -253,3 +253,83 @@ describe("aiSuggestionPayloadSchema", () => {
     ).toBe(false);
   });
 });
+
+describe("custom API provider schema", () => {
+  const connection = {
+    mode: "custom" as const,
+    displayName: "Example API",
+    protocol: "openai_chat_completions" as const,
+    baseURL: "https://api.example.com/v1/",
+    apiKey: "fixture-key",
+    model: "example-model",
+  };
+  const base = {
+    captureId: "d92f5b20-52d0-4b3e-b9ad-3b1fd759bd6a",
+    expectedCaptureVersion: 1,
+    provider: "custom" as const,
+    connection,
+  };
+
+  it("accepts a confirmed trusted custom route and normalizes the base URL", () => {
+    const result = organizeCaptureSchema.safeParse({
+      ...base,
+      sensitiveDataRoute: {
+        trust: "trusted",
+        confirmed: true,
+        destinationLabel: "自定义 API（Example API · api.example.com）",
+      },
+    });
+    expect(result.success).toBe(true);
+    if (result.success && result.data.connection?.mode === "custom") {
+      expect(result.data.connection.baseURL).toBe("https://api.example.com/v1");
+    }
+  });
+
+  it("blocks custom routes by default through the sensitive gate", () => {
+    expect(
+      organizeCaptureSchema.safeParse({
+        ...base,
+        sensitiveDataRoute: {
+          trust: "untrusted_relay",
+          confirmed: true,
+          destinationLabel: "自定义 API（Example API · api.example.com）",
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      organizeCaptureSchema.safeParse({
+        ...base,
+        sensitiveDataRoute: {
+          trust: "trusted",
+          confirmed: false,
+          destinationLabel: "自定义 API（Example API · api.example.com）",
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects private custom URLs and provider/connection mismatches", () => {
+    expect(
+      organizeCaptureSchema.safeParse({
+        ...base,
+        connection: { ...connection, baseURL: "https://127.0.0.1/v1" },
+        sensitiveDataRoute: {
+          trust: "trusted",
+          confirmed: true,
+          destinationLabel: "local",
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      organizeCaptureSchema.safeParse({
+        ...base,
+        provider: "openai",
+        sensitiveDataRoute: {
+          trust: "trusted",
+          confirmed: true,
+          destinationLabel: "mismatch",
+        },
+      }).success,
+    ).toBe(false);
+  });
+});

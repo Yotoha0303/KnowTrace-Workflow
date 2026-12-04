@@ -222,6 +222,16 @@ Compose 部署
 
 监控、日志与数据库端点全部只绑 `127.0.0.1`，运维访问经 SSH 隧道；公网只暴露反向代理与 SSH 两个端口。详见 [`docs/16`](docs/16-stage3-observability.md)。
 
+### AI 云端 / 本地模式与自定义 API
+
+部署能力由服务端环境决定，不能由浏览器切换：
+
+- `KNOWTRACE_DEPLOYMENT_MODE=cloud`：云端模式，隐藏 CC-Switch，服务端拒绝 CC-Switch 检测和调用，只保留 OpenAI、DeepSeek 等云端直连预设与自定义 API。
+- `KNOWTRACE_DEPLOYMENT_MODE=local`：本地模式，适用于开源项目本地/Docker 部署，可显示和使用本机 CC-Switch；本地部署的 AI 配置页也可以切换到云端配置视图。
+- 未设置时自动判定：Vercel 为 `cloud`，本地开发/Docker 为 `local`。无效值按 `cloud` 处理，避免误放行本地路由。
+
+自定义 API 可填写显示名称、协议（OpenAI-compatible Chat Completions、Anthropic Messages、OpenAI Responses）、Base URL、模型和 Key。Base URL 只允许 HTTPS 公网地址；服务端拒绝 localhost、私网、link-local、云元数据地址、URL 账号密码、查询参数、锚点、解析到非公网地址的域名和重定向。自定义线路默认按中转/不可信处理，敏感个人知识仍被阻断；明确改成可信线路后，每次外部运行仍需确认目的地。DNS 在请求前校验，但底层 fetch 会再次解析，仍存在理论上的 DNS rebinding TOCTOU 残余风险。
+
 ## 可靠性与运维
 
 项目已建立并持续运行的实践：

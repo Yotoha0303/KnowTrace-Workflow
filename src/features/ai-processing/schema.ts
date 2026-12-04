@@ -2,6 +2,12 @@ import { z } from "zod";
 
 import { CONTENT_TYPES } from "@/features/capture/schema";
 
+import {
+  CUSTOM_AI_PROTOCOLS,
+  normalizeCustomAIBaseURL,
+} from "./connection";
+import { isCCSwitchConnectionMode } from "./deployment-mode";
+
 export const SEMANTIC_UNIT_TYPES = [
   "topic",
   "concept",
@@ -88,6 +94,30 @@ export const aiConnectionSchema = z.discriminatedUnion("mode", [
       )
       .optional(),
   }),
+  z.object({
+    mode: z.literal("custom"),
+    displayName: z.string().trim().min(1).max(80),
+    protocol: z.enum(CUSTOM_AI_PROTOCOLS),
+    baseURL: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500)
+      .transform((value, context) => {
+        try {
+          return normalizeCustomAIBaseURL(value);
+        } catch {
+          context.addIssue({
+            code: "custom",
+            message:
+              "自定义 API 仅允许 HTTPS 公网地址，且不能包含账号、查询参数、锚点或本机/私网/元数据地址。",
+          });
+          return z.NEVER;
+        }
+      }),
+    apiKey: z.string().trim().min(1).max(500),
+    model: z.string().trim().min(1).max(200),
+  }),
 ]);
 
 export type AIConnectionInput = z.infer<typeof aiConnectionSchema>;
@@ -101,7 +131,7 @@ export const sensitiveDataRouteSchema = z.object({
 export type SensitiveDataRouteInput = z.infer<typeof sensitiveDataRouteSchema>;
 
 export function sensitiveRouteIssue(input: {
-  provider?: "mock" | "openai" | "deepseek";
+  provider?: "mock" | "openai" | "deepseek" | "custom";
   sensitiveDataRoute?: SensitiveDataRouteInput;
 }) {
   if (input.provider === "mock") return null;
@@ -275,11 +305,30 @@ export type ClaimAIAuditEvidenceSnapshotItem = z.infer<
   typeof claimAIAuditEvidenceSnapshotSchema
 >[number];
 
+export function aiProviderConnectionIssue(
+  provider: "mock" | "openai" | "deepseek" | "custom",
+  connection: AIConnectionInput | undefined,
+): string | null {
+  if (provider === "mock" && connection && connection.mode !== "server") {
+    return "本地处理不能携带外部 AI 凭据。";
+  }
+  if (isCCSwitchConnectionMode(connection?.mode) && provider !== "openai") {
+    return "CC-Switch 连接只能用于 OpenAI 兼容路由。";
+  }
+  if (provider === "custom" && connection?.mode !== "custom") {
+    return "自定义 API 必须提供完整的自定义连接设置。";
+  }
+  if (provider !== "custom" && connection?.mode === "custom") {
+    return "自定义连接只能用于自定义 API。";
+  }
+  return null;
+}
+
 export const organizeCaptureSchema = z
   .object({
     captureId: z.uuid(),
     expectedCaptureVersion: z.number().int().positive(),
-    provider: z.enum(["mock", "openai", "deepseek"]).optional(),
+    provider: z.enum(["mock", "openai", "deepseek", "custom"]).optional(),
     connection: aiConnectionSchema.optional(),
     sensitiveDataRoute: sensitiveDataRouteSchema.optional(),
   })
@@ -288,26 +337,14 @@ export const organizeCaptureSchema = z
     if (routeIssue) {
       context.addIssue({ code: "custom", message: routeIssue, path: ["sensitiveDataRoute"] });
     }
-    if (
-      (input.connection?.mode === "ccswitch" ||
-        input.connection?.mode === "ccswitch_auto" ||
-        input.connection?.mode === "ccswitch_codex_oauth") &&
-      input.provider !== "openai"
-    ) {
+    const connectionIssue = aiProviderConnectionIssue(
+      input.provider ?? "mock",
+      input.connection,
+    );
+    if (connectionIssue) {
       context.addIssue({
         code: "custom",
-        message: "CC-Switch 当前仅用于 OpenAI/Codex 连接。",
-        path: ["connection"],
-      });
-    }
-    if (
-      input.provider === "mock" &&
-      input.connection &&
-      input.connection.mode !== "server"
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "本地规则不需要 API 凭据。",
+        message: connectionIssue,
         path: ["connection"],
       });
     }
@@ -316,7 +353,7 @@ export const organizeCaptureSchema = z
 export const auditClaimSchema = z
   .object({
     claimId: z.uuid(),
-    provider: z.enum(["mock", "openai", "deepseek"]).optional(),
+    provider: z.enum(["mock", "openai", "deepseek", "custom"]).optional(),
     connection: aiConnectionSchema.optional(),
     sensitiveDataRoute: sensitiveDataRouteSchema.optional(),
   })
@@ -325,26 +362,14 @@ export const auditClaimSchema = z
     if (routeIssue) {
       context.addIssue({ code: "custom", message: routeIssue, path: ["sensitiveDataRoute"] });
     }
-    if (
-      (input.connection?.mode === "ccswitch" ||
-        input.connection?.mode === "ccswitch_auto" ||
-        input.connection?.mode === "ccswitch_codex_oauth") &&
-      input.provider !== "openai"
-    ) {
+    const connectionIssue = aiProviderConnectionIssue(
+      input.provider ?? "mock",
+      input.connection,
+    );
+    if (connectionIssue) {
       context.addIssue({
         code: "custom",
-        message: "CC-Switch 当前仅用于 OpenAI/Codex 连接。",
-        path: ["connection"],
-      });
-    }
-    if (
-      input.provider === "mock" &&
-      input.connection &&
-      input.connection.mode !== "server"
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "本地规则不需要 API 凭据。",
+        message: connectionIssue,
         path: ["connection"],
       });
     }

@@ -11,6 +11,7 @@ import {
   listGoRoles,
 } from "@/features/auth/go-user-system";
 import { currentAuthContext } from "@/features/auth/session";
+import { getAIDeploymentMode } from "@/server/ai/deployment-mode";
 
 export const metadata = { title: "账户中心" };
 
@@ -55,6 +56,7 @@ export default async function AccountPage({
 
   return (
     <AccountCenter
+      aiDeploymentMode={getAIDeploymentMode()}
       adminLoadError={adminLoadErrors[0] ?? null}
       authorization={context.authorization}
       notice={profileUpdated ? "昵称已保存，侧栏身份信息已同步更新。" : null}

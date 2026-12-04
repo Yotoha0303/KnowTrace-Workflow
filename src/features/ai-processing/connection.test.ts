@@ -6,7 +6,9 @@ import {
   ccSwitchModelsURL,
   ccSwitchStatusURL,
   firstCCSwitchModelId,
+  isPublicIPAddress,
   normalizeCCSwitchBaseURL,
+  normalizeCustomAIBaseURL,
   parseCCSwitchProviderStatus,
   supportsCCSwitchDirectMessages,
 } from "./connection";
@@ -105,5 +107,46 @@ describe("normalizeCCSwitchBaseURL", () => {
     expect(() =>
       normalizeCCSwitchBaseURL("http://localhost:15721/admin"),
     ).toThrow();
+  });
+});
+
+
+describe("custom API URL safety", () => {
+  it("normalizes a public HTTPS base URL", () => {
+    expect(normalizeCustomAIBaseURL(" https://API.Example.com/v1/ ")).toBe(
+      "https://api.example.com/v1",
+    );
+    expect(normalizeCustomAIBaseURL("https://8.8.8.8/v1")).toBe(
+      "https://8.8.8.8/v1",
+    );
+  });
+
+  it.each([
+    "http://api.example.com/v1",
+    "https://localhost/v1",
+    "https://api.localhost/v1",
+    "https://127.0.0.1/v1",
+    "https://10.0.0.1/v1",
+    "https://172.16.0.1/v1",
+    "https://192.168.1.1/v1",
+    "https://169.254.169.254/latest/meta-data",
+    "https://[::1]/v1",
+    "https://[fe80::1]/v1",
+    "https://[fd00::1]/v1",
+    "https://metadata.google.internal/v1",
+    "https://user:pass@api.example.com/v1",
+    "https://api.example.com/v1?token=secret",
+    "https://api.example.com/v1#fragment",
+    "https://intranet/v1",
+  ])("rejects unsafe custom base URL %s", (url) => {
+    expect(() => normalizeCustomAIBaseURL(url)).toThrow(/HTTPS 公网/);
+  });
+
+  it("classifies public and non-public IP addresses", () => {
+    expect(isPublicIPAddress("8.8.8.8")).toBe(true);
+    expect(isPublicIPAddress("100.64.0.1")).toBe(false);
+    expect(isPublicIPAddress("2606:4700:4700::1111")).toBe(true);
+    expect(isPublicIPAddress("::ffff:127.0.0.1")).toBe(false);
+    expect(isPublicIPAddress("2001:db8::1")).toBe(false);
   });
 });

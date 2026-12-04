@@ -25,7 +25,13 @@ import {
   evidenceSourceIdentity,
   type ClaimAuditEvidenceInput,
 } from "@/features/ai-processing/claim-audit";
-import { normalizeCCSwitchBaseURL } from "@/features/ai-processing/connection";
+import {
+  normalizeCCSwitchBaseURL,
+  normalizeCustomAIBaseURL,
+} from "@/features/ai-processing/connection";
+import { aiProviderConnectionIssue } from "@/features/ai-processing/schema";
+import { createCustomAIFetch } from "./custom-api-fetch";
+import { assertAIConnectionAllowedForDeployment } from "./deployment-mode";
 import { resolveCCSwitchRoute } from "@/features/ai-processing/connection-check";
 import { parseStructuredAIText } from "@/features/ai-processing/structured-output";
 import type { CaptureRow, CategoryRow, ClaimRow } from "@/server/db/schema";
@@ -37,7 +43,7 @@ import {
   type TopicSynthesisPayload,
 } from "@/features/topic-synthesis/schema";
 
-export const AI_PROVIDERS = ["mock", "openai", "deepseek"] as const;
+export const AI_PROVIDERS = ["mock", "openai", "deepseek", "custom"] as const;
 export type AIProviderName = (typeof AI_PROVIDERS)[number];
 
 type AIResultProvider =
@@ -211,6 +217,11 @@ function providerConfig(
   if (!AI_PROVIDERS.includes(selected)) {
     throw new AppError("AI_PROVIDER_INVALID", "AI 提供商配置无效。");
   }
+  assertAIConnectionAllowedForDeployment(connection);
+  const connectionIssue = aiProviderConnectionIssue(selected, connection);
+  if (connectionIssue) {
+    throw new AppError("AI_PROVIDER_CONNECTION_MISMATCH", connectionIssue);
+  }
 
   if (selected === "mock") {
     return {
@@ -267,6 +278,28 @@ function providerConfig(
     } as const;
   }
 
+  if (selected === "custom") {
+    if (connection?.mode !== "custom") {
+      throw new AppError(
+        "AI_PROVIDER_NOT_CONFIGURED",
+        "请在 AI 配置中填写自定义 API 的协议、Base URL、模型和 Key。",
+      );
+    }
+    return {
+      provider: selected,
+      auditProvider: selected,
+      model: connection.model,
+      apiKey: connection.apiKey,
+      baseURL: normalizeCustomAIBaseURL(connection.baseURL),
+      transport:
+        connection.protocol === "anthropic_messages"
+          ? ("custom_anthropic_messages_text_json" as const)
+          : connection.protocol === "openai_responses"
+            ? ("custom_openai_responses" as const)
+            : ("custom_openai_chat" as const),
+    } as const;
+  }
+
   const apiKey =
     connection?.mode === "api_key"
       ? connection.apiKey
@@ -293,23 +326,36 @@ type RemoteProviderConfig = Exclude<
 >;
 
 function modelForConfig(config: RemoteProviderConfig) {
-  if (config.transport === "anthropic_messages_text_json") {
+  const customFetch =
+    config.provider === "custom" && config.baseURL
+      ? createCustomAIFetch(config.baseURL)
+      : undefined;
+  if (
+    config.transport === "anthropic_messages_text_json" ||
+    config.transport === "custom_anthropic_messages_text_json"
+  ) {
     return createAnthropic({
       apiKey: config.apiKey,
       baseURL: config.baseURL,
+      fetch: customFetch,
     }).messages(config.model);
   }
-  if (config.transport === "openai_responses") {
+  if (
+    config.transport === "openai_responses" ||
+    config.transport === "custom_openai_responses"
+  ) {
     return createOpenAI({
       apiKey: config.apiKey,
       baseURL: config.baseURL,
+      fetch: customFetch,
     }).responses(config.model);
   }
   return createOpenAICompatible({
-    name: "deepseek",
+    name: config.provider === "custom" ? "custom" : "deepseek",
     apiKey: config.apiKey,
     baseURL: config.baseURL || "https://api.deepseek.com",
     supportsStructuredOutputs: false,
+    fetch: customFetch,
   }).chatModel(config.model);
 }
 
@@ -371,13 +417,16 @@ async function generateStructuredPayload<T>(input: {
 
   const model = modelForConfig(input.config);
 
-  if (input.config.transport === "anthropic_messages_text_json") {
+  if (
+    input.config.transport === "anthropic_messages_text_json" ||
+    input.config.transport === "custom_anthropic_messages_text_json"
+  ) {
     const result = await generateText({
       model,
       timeout,
       system: [
         input.system,
-        "CC-Switch 可能把请求转发给不同供应商；不要调用工具。只返回一个满足 output_schema 的原始 JSON 对象，不要使用 Markdown 代码块或补充说明。",
+        "不要调用工具。只返回一个满足 output_schema 的原始 JSON 对象，不要使用 Markdown 代码块或补充说明。",
       ].join("\n"),
       prompt: input.prompt,
     });

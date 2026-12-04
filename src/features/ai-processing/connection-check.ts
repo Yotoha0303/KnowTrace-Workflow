@@ -20,8 +20,18 @@ import type {
   testCCSwitchCurrentProviderSchema,
   testCCSwitchCodexOAuthSchema,
 } from "./schema";
+import { resolveAIDeploymentMode } from "./deployment-mode";
 import { parseStructuredAIText } from "./structured-output";
 import { AppError } from "@/shared/errors/app-error";
+
+function assertCCSwitchAllowed() {
+  if (resolveAIDeploymentMode(process.env) === "cloud") {
+    throw new AppError(
+      "AI_CC_SWITCH_CLOUD_FORBIDDEN",
+      "CC-Switch 仅供本地部署使用，云端模式已拒绝该请求。请在 AI 配置中改选云端直连预设或自定义 API。",
+    );
+  }
+}
 
 type DetectInput = z.infer<typeof detectCCSwitchSchema>;
 type TestInput = z.infer<typeof testCCSwitchCodexOAuthSchema>;
@@ -36,6 +46,7 @@ export type CCSwitchResolvedRoute = {
 export async function getCCSwitchActiveTarget(
   input: Pick<DetectInput, "baseURL">,
 ): Promise<CCSwitchProviderStatus | null> {
+  assertCCSwitchAllowed();
   try {
     const response = await fetch(ccSwitchStatusURL(input.baseURL), {
       cache: "no-store",
@@ -69,6 +80,7 @@ export async function resolveCCSwitchRoute(input: {
   baseURL: string;
   model: string;
 }): Promise<CCSwitchResolvedRoute> {
+  assertCCSwitchAllowed();
   const target = await getCCSwitchActiveTarget(input);
   const requestedModel = input.model.trim();
 
@@ -114,6 +126,7 @@ export async function resolveCCSwitchRoute(input: {
 }
 
 export async function detectCCSwitch(input: DetectInput) {
+  assertCCSwitchAllowed();
   const startedAt = Date.now();
   const healthURL = ccSwitchHealthURL(input.baseURL);
   let response: Response;
@@ -185,6 +198,7 @@ function connectionTestError(error: unknown): AppError {
 const connectionResultSchema = z.object({ ok: z.literal(true) });
 
 export async function testCCSwitchCurrentProvider(input: CurrentProviderTestInput) {
+  assertCCSwitchAllowed();
   await detectCCSwitch(input);
   const startedAt = Date.now();
   const baseURL = normalizeCCSwitchBaseURL(input.baseURL);
@@ -238,5 +252,6 @@ export async function testCCSwitchCurrentProvider(input: CurrentProviderTestInpu
 }
 
 export async function testCCSwitchCodexOAuth(input: TestInput) {
+  assertCCSwitchAllowed();
   return testCCSwitchCurrentProvider(input);
 }

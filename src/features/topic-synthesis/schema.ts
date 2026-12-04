@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   aiConnectionSchema,
+  aiProviderConnectionIssue,
   sensitiveDataRouteSchema,
   sensitiveRouteIssue,
 } from "@/features/ai-processing/schema";
@@ -51,7 +52,7 @@ export type TopicSynthesisPayload = z.infer<typeof topicSynthesisPayloadSchema>;
 export const generateTopicSynthesisSchema = z
   .object({
     categoryId: z.uuid(),
-    provider: z.enum(["mock", "openai", "deepseek"]).optional(),
+    provider: z.enum(["mock", "openai", "deepseek", "custom"]).optional(),
     connection: aiConnectionSchema.optional(),
     sensitiveDataRoute: sensitiveDataRouteSchema.optional(),
   })
@@ -60,26 +61,14 @@ export const generateTopicSynthesisSchema = z
     if (routeIssue) {
       context.addIssue({ code: "custom", message: routeIssue, path: ["sensitiveDataRoute"] });
     }
-    if (
-      (input.connection?.mode === "ccswitch" ||
-        input.connection?.mode === "ccswitch_auto" ||
-        input.connection?.mode === "ccswitch_codex_oauth") &&
-      input.provider !== "openai"
-    ) {
+    const connectionIssue = aiProviderConnectionIssue(
+      input.provider ?? "mock",
+      input.connection,
+    );
+    if (connectionIssue) {
       context.addIssue({
         code: "custom",
-        message: "CC-Switch 当前仅用于 OpenAI/Codex 连接。",
-        path: ["connection"],
-      });
-    }
-    if (
-      input.provider === "mock" &&
-      input.connection &&
-      input.connection.mode !== "server"
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "本地规则不需要 API 凭据。",
+        message: connectionIssue,
         path: ["connection"],
       });
     }

@@ -8,8 +8,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AISettingsPanel } from "./ai-settings-panel";
+import { detectCCSwitchAction } from "@/app/actions";
+
 import {
+  aiServiceLabel,
   aiSettingsForStorage,
+  buildAIConnection,
   DEFAULT_AI_SETTINGS as defaultAISettings,
   parseAISettings,
   saveAISettings,
@@ -127,5 +131,78 @@ describe("sidebar theme tokens", () => {
     expect(contrast("#16392d", "#dfeadd")).toBeGreaterThanOrEqual(7);
     expect(contrast("#fffefa", "#16392d")).toBeGreaterThanOrEqual(7);
     expect(contrast("#5f6d64", "#f8f8f2")).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+
+describe("custom API and deployment modes", () => {
+  it("migrates old settings and builds a custom connection", () => {
+    const legacy = parseAISettings(
+      JSON.stringify({ provider: "deepseek", deepSeekModel: "fixture" }),
+    );
+    expect(legacy?.configurationMode).toBe("cloud");
+    expect(legacy?.customProtocol).toBe("openai_chat_completions");
+    expect(legacy?.customKey).toBe("");
+
+    const custom = {
+      ...defaultAISettings,
+      provider: "custom" as const,
+      configurationMode: "cloud" as const,
+      customDisplayName: "Example API",
+      customProtocol: "anthropic_messages" as const,
+      customBaseURL: "https://api.example.com/v1",
+      customModel: "example-model",
+      customKey: "fixture-custom-key",
+    };
+    expect(buildAIConnection(custom, "custom")).toEqual({
+      mode: "custom",
+      displayName: "Example API",
+      protocol: "anthropic_messages",
+      baseURL: "https://api.example.com/v1",
+      apiKey: "fixture-custom-key",
+      model: "example-model",
+    });
+    expect(aiServiceLabel(custom)).toContain("api.example.com");
+    expect(
+      aiSettingsForStorage({ ...custom, rememberCredentials: false }).customKey,
+    ).toBe("");
+  });
+
+  it("locks cloud deployments to cloud mode, hides CC-Switch, and prompts migration", async () => {
+    vi.mocked(detectCCSwitchAction).mockClear();
+    window.sessionStorage.setItem(
+      "knowtrace.ai-credentials.v1",
+      JSON.stringify({
+        ...defaultAISettings,
+        provider: "openai",
+        configurationMode: "local",
+        openAIConnectionMode: "ccswitch_auto",
+      }),
+    );
+    render(<AISettingsPanel deploymentMode="cloud" />);
+
+    expect(screen.getByText(/云端部署 · 云端模式（锁定）/)).toBeTruthy();
+    expect(screen.queryByLabelText(/CC-Switch（跟随当前供应商）/)).toBeNull();
+    expect(screen.queryByLabelText(/本地模式/)).toBeNull();
+    expect(screen.getByText(/旧配置选择了 CC-Switch/)).toBeTruthy();
+    expect(detectCCSwitchAction).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText(/填写显示名称/));
+    expect(screen.getByLabelText("自定义 API 显示名称")).toBeTruthy();
+    expect(screen.getByLabelText("自定义 API 协议")).toBeTruthy();
+    expect(screen.getByLabelText("自定义 API Base URL")).toBeTruthy();
+    expect(screen.getByLabelText("自定义 API 模型")).toBeTruthy();
+    expect(screen.getByLabelText("自定义 API Key")).toBeTruthy();
+    expect(screen.getByText(/默认按中转\/不可信线路处理/)).toBeTruthy();
+  });
+
+  it("allows local deployments to switch between local and cloud views", () => {
+    render(<AISettingsPanel deploymentMode="local" />);
+    expect(screen.getByLabelText(/CC-Switch（跟随当前供应商）/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/只显示云端直连预设/));
+    expect(screen.queryByLabelText(/CC-Switch（跟随当前供应商）/)).toBeNull();
+    expect(screen.getByLabelText(/填写显示名称/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/显示并使用本机 CC-Switch/));
+    expect(screen.getByLabelText(/CC-Switch（跟随当前供应商）/)).toBeTruthy();
   });
 });

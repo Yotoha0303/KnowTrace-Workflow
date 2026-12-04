@@ -24,13 +24,15 @@ import {
 } from "@/app/actions";
 import { DEFAULT_CC_SWITCH_BASE_URL } from "@/features/ai-processing/connection";
 import {
-  DEFAULT_AI_SETTINGS,
   aiServiceLabel,
   buildAIConnection,
+  defaultAISettingsForDeployment,
   sensitiveRouteInput,
+  settingsUseCCSwitch,
   useSavedAISettings,
   type AIProvider,
 } from "@/components/ai-settings-store";
+import type { AIDeploymentMode } from "@/features/ai-processing/deployment-mode";
 import { SensitiveAIRouteGate, VirtualTeamFlow } from "@/components/virtual-team-flow";
 import {
   DERIVED_LAYER_STATUS_LABELS,
@@ -52,11 +54,13 @@ function providerLabel(provider: string) {
 }
 
 export function TopicSynthesisPanel({
+  aiDeploymentMode = "local",
   categoryId,
   currentCaptureCount,
   history,
   readOnly = false,
 }: {
+  aiDeploymentMode?: AIDeploymentMode;
   categoryId: string;
   currentCaptureCount: number;
   history: TopicSynthesisDTO[];
@@ -64,7 +68,7 @@ export function TopicSynthesisPanel({
 }) {
   const router = useRouter();
   const { settings: savedSettings } = useSavedAISettings();
-  const credentials = savedSettings ?? DEFAULT_AI_SETTINGS;
+  const credentials = savedSettings ?? defaultAISettingsForDeployment(aiDeploymentMode);
   const [providerOverride, setProviderOverride] = useState<AIProvider | null>(null);
   const [routeConfirmed, setRouteConfirmed] = useState(false);
   const provider =
@@ -83,11 +87,24 @@ export function TopicSynthesisPanel({
   const captureRefs = new Map(displayed?.captureRefs.map((item) => [item.id, item]) ?? []);
   const claimRefs = new Map(displayed?.claimRefs.map((item) => [item.id, item]) ?? []);
   const busy = processing || isPending;
+  const cloudCCSwitchUnavailable =
+    aiDeploymentMode === "cloud" &&
+    provider !== "mock" &&
+    settingsUseCCSwitch(credentials);
   const usesCCSwitch =
-    provider === "openai" && credentials.openAIConnectionMode !== "api_key";
+    aiDeploymentMode === "local" &&
+    provider === "openai" &&
+    credentials.openAIConnectionMode !== "api_key";
   const processingMode = provider === "mock" ? "local" : "ai";
   const routeInput = sensitiveRouteInput(credentials, provider, routeConfirmed);
-  const routeEvaluation = evaluateSensitiveAIRoute(routeInput);
+  const sensitiveRouteEvaluation = evaluateSensitiveAIRoute(routeInput);
+  const routeEvaluation = cloudCCSwitchUnavailable
+    ? {
+        allowed: false,
+        reason:
+          "旧配置选择了 CC-Switch，但云端模式不能使用它。请到 AI 配置改选云端直连预设或自定义 API；本地处理仍可使用。",
+      }
+    : sensitiveRouteEvaluation;
 
   useEffect(() => {
     if (!processing) return;
@@ -232,9 +249,11 @@ export function TopicSynthesisPanel({
         </p>
         <div className="ai-config-link-row">
           <span>
-            {savedSettings
-              ? "使用 AI 配置中保存的服务。"
-              : "尚未保存 AI 配置；选择 AI 时将尝试默认服务。"}
+            {cloudCCSwitchUnavailable
+              ? "旧配置为 CC-Switch，云端模式已阻断，请改选云端服务。"
+              : savedSettings
+                ? "使用 AI 配置中保存的服务。"
+                : "尚未保存 AI 配置；选择 AI 时将尝试默认服务。"}
           </span>
           <Link href="/ai-settings">AI 配置</Link>
         </div>

@@ -4,12 +4,15 @@ import { useCallback, useState } from "react";
 
 import { AIReviewPanel } from "@/components/ai-review-panel";
 import { CaptureEditor } from "@/components/capture-editor";
+import type { AIDeploymentMode } from "@/features/ai-processing/deployment-mode";
 import type { CaptureDetailDTO, CategoryDTO } from "@/features/capture/queries";
 
 export function CaptureWorkspace({
+  aiDeploymentMode = "local",
   capture,
   categories,
 }: {
+  aiDeploymentMode?: AIDeploymentMode;
   capture: CaptureDetailDTO;
   categories: CategoryDTO[];
 }) {
@@ -36,6 +39,7 @@ export function CaptureWorkspace({
       />
       {capture.canManage ? (
         <AIReviewPanel
+          aiDeploymentMode={aiDeploymentMode}
           capture={capture}
           categories={categories.filter((category) => category.canManage)}
           editorReady={editorState.ready}

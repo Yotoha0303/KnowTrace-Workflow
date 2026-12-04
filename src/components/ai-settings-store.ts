@@ -2,13 +2,22 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 
-import { DEFAULT_CC_SWITCH_BASE_URL } from "@/features/ai-processing/connection";
+import {
+  CUSTOM_AI_PROTOCOLS,
+  DEFAULT_CC_SWITCH_BASE_URL,
+  type CustomAIProtocol,
+} from "@/features/ai-processing/connection";
+import type {
+  AIConfigurationMode,
+  AIDeploymentMode,
+} from "@/features/ai-processing/deployment-mode";
 
 export const AI_SETTINGS_SESSION_KEY = "knowtrace.ai-credentials.v1";
 const AI_SETTINGS_EVENT = "knowtrace-ai-credentials-changed";
 
-export type AIProvider = "mock" | "openai" | "deepseek";
-export type AIServiceProvider = "openai" | "deepseek";
+export type AIProvider = "mock" | "openai" | "deepseek" | "custom";
+export type AIServiceProvider = "openai" | "deepseek" | "custom";
+export type { AIConfigurationMode, AIDeploymentMode, CustomAIProtocol };
 export type OpenAIConnectionMode =
   | "api_key"
   | "ccswitch"
@@ -21,6 +30,7 @@ export type AISettings = {
   defaultProcessing: "local" | "ai";
   externalTrust: ExternalAITrust;
   provider: AIServiceProvider;
+  configurationMode: AIConfigurationMode;
   rememberCredentials: boolean;
   openAIConnectionMode: OpenAIConnectionMode;
   openAIKey: string;
@@ -30,12 +40,18 @@ export type AISettings = {
   ccSwitchToken: string;
   deepSeekKey: string;
   deepSeekModel: string;
+  customDisplayName: string;
+  customProtocol: CustomAIProtocol;
+  customBaseURL: string;
+  customModel: string;
+  customKey: string;
 };
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
   defaultProcessing: "local",
   externalTrust: "untrusted_relay",
   provider: "openai",
+  configurationMode: "local",
   rememberCredentials: false,
   openAIConnectionMode: "ccswitch_auto",
   openAIKey: "",
@@ -46,7 +62,31 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   ccSwitchToken: "",
   deepSeekKey: "",
   deepSeekModel: "",
+  customDisplayName: "",
+  customProtocol: "openai_chat_completions",
+  customBaseURL: "",
+  customModel: "",
+  customKey: "",
 };
+
+export function defaultAISettingsForDeployment(
+  deploymentMode: AIDeploymentMode,
+): AISettings {
+  if (deploymentMode === "local") return { ...DEFAULT_AI_SETTINGS };
+  return {
+    ...DEFAULT_AI_SETTINGS,
+    configurationMode: "cloud",
+    openAIConnectionMode: "api_key",
+  };
+}
+
+export function settingsUseCCSwitch(settings: AISettings | null): boolean {
+  return Boolean(
+    settings &&
+      settings.provider === "openai" &&
+      settings.openAIConnectionMode !== "api_key",
+  );
+}
 
 function stringValue(value: unknown, fallback = "") {
   return typeof value === "string" ? value : fallback;
@@ -62,21 +102,33 @@ export function parseAISettings(raw: string | null): AISettings | null {
     const hasLegacySecret = Boolean(
       stringValue(value.openAIKey) ||
         stringValue(value.ccSwitchToken) ||
-        stringValue(value.deepSeekKey),
+        stringValue(value.deepSeekKey) ||
+        stringValue(value.customKey),
     );
+    const provider: AIServiceProvider =
+      value.provider === "deepseek" || value.provider === "custom"
+        ? value.provider
+        : "openai";
+    const openAIConnectionMode: OpenAIConnectionMode =
+      value.openAIConnectionMode === "api_key" ? "api_key" : "ccswitch_auto";
+    const inferredConfigurationMode: AIConfigurationMode =
+      provider === "openai" && openAIConnectionMode !== "api_key"
+        ? "local"
+        : "cloud";
     return {
       defaultProcessing: value.defaultProcessing === "ai" ? "ai" : "local",
       externalTrust:
         value.externalTrust === "trusted" ? "trusted" : "untrusted_relay",
-      provider: value.provider === "deepseek" ? "deepseek" : "openai",
+      provider,
+      configurationMode:
+        value.configurationMode === "cloud" || value.configurationMode === "local"
+          ? value.configurationMode
+          : inferredConfigurationMode,
       rememberCredentials:
         typeof value.rememberCredentials === "boolean"
           ? value.rememberCredentials
           : hasLegacySecret,
-      openAIConnectionMode:
-        value.openAIConnectionMode === "api_key"
-          ? "api_key"
-          : "ccswitch_auto",
+      openAIConnectionMode,
       openAIKey: stringValue(value.openAIKey),
       openAIModel: stringValue(value.openAIModel),
       ccSwitchCodexModel: stringValue(
@@ -90,6 +142,15 @@ export function parseAISettings(raw: string | null): AISettings | null {
       ccSwitchToken: stringValue(value.ccSwitchToken),
       deepSeekKey: stringValue(value.deepSeekKey),
       deepSeekModel: stringValue(value.deepSeekModel),
+      customDisplayName: stringValue(value.customDisplayName),
+      customProtocol: CUSTOM_AI_PROTOCOLS.includes(
+        value.customProtocol as CustomAIProtocol,
+      )
+        ? (value.customProtocol as CustomAIProtocol)
+        : "openai_chat_completions",
+      customBaseURL: stringValue(value.customBaseURL),
+      customModel: stringValue(value.customModel),
+      customKey: stringValue(value.customKey),
     };
   } catch {
     return null;
@@ -103,6 +164,7 @@ export function aiSettingsForStorage(settings: AISettings): AISettings {
     openAIKey: "",
     ccSwitchToken: "",
     deepSeekKey: "",
+    customKey: "",
   };
 }
 
@@ -187,12 +249,35 @@ export function buildAIConnection(settings: AISettings, provider: AIProvider) {
     return { mode: "server" as const, model };
   }
 
+  if (provider === "custom") {
+    return {
+      mode: "custom" as const,
+      displayName: settings.customDisplayName.trim() || "自定义 API",
+      protocol: settings.customProtocol,
+      baseURL: settings.customBaseURL.trim(),
+      apiKey: settings.customKey.trim(),
+      model: settings.customModel.trim(),
+    };
+  }
+
   return undefined;
 }
 
 export function aiServiceLabel(settings: AISettings | null) {
   if (!settings) return "尚未保存";
   if (settings.provider === "deepseek") return "DeepSeek";
+  if (settings.provider === "custom") {
+    const displayName = settings.customDisplayName.trim() || "自定义 API";
+    let host = "";
+    try {
+      host = new URL(settings.customBaseURL).host;
+    } catch {
+      host = "";
+    }
+    return host
+      ? `自定义 API（${displayName} · ${host}）`
+      : `自定义 API（${displayName}）`;
+  }
   return settings.openAIConnectionMode === "api_key"
     ? "OpenAI API Key"
     : "CC-Switch（跟随当前供应商）";
