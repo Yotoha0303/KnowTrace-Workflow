@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import {
   BadgeCheck,
   KeyRound,
@@ -31,6 +31,7 @@ type Props = {
   permissions: Permission[] | null;
   roles: Role[] | null;
   user: AuthUser;
+  billingSection?: ReactNode;
 };
 
 const initialState: AccountActionState = { status: "idle", message: "" };
@@ -42,6 +43,7 @@ export function AccountCenter({
   permissions,
   roles,
   user,
+  billingSection,
 }: Props) {
   const [profileState, profileAction, profilePending] = useActionState(
     updateProfileAction,
@@ -71,6 +73,7 @@ export function AccountCenter({
       </header>
 
       {notice ? <p className="account-notice" role="status">{notice}</p> : null}
+      {billingSection}
 
       <section className="account-summary" aria-label="账户摘要">
         <div>

@@ -83,6 +83,7 @@
 | 文档 | 读者 | 回答什么 |
 | --- | --- | --- |
 | [`27-saas-business-and-ux-replan.md`](27-saas-business-and-ux-replan.md) | 项目所有者与产品规划者 | SaaS 首选人群、付费假设、自然行为流程、能力取舍与验证路线（规划建议，尚未实现） |
+| [`28-paddle-monthly-subscription.md`](28-paddle-monthly-subscription.md) | 项目所有者与维护者 | Paddle 月订阅配置、Webhook、权益规则、沙盒测试与上线前待办 |
 
 > 第三个维度（**个人 / 独立开发者视角**）不在本仓库，见
 > [`../../KnowTrace-career-assets/独立开发者视角.md`](../../KnowTrace-career-assets/独立开发者视角.md)——

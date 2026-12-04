@@ -20,6 +20,7 @@ const PUBLIC_PATHS = (pathname: string) =>
   pathname.startsWith("/api/v1/auth/") ||
   pathname.startsWith("/api/health") ||
   pathname === "/api/metrics" ||
+  pathname === "/api/billing/paddle/webhook" ||
   pathname === "/favicon.ico";
 
 function loginRedirect(request: NextRequest) {

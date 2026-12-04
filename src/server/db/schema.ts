@@ -975,3 +975,44 @@ export type SourceAuthorityAssessmentRow = typeof sourceAuthorityAssessments.$in
 export type IndependentClaimReviewRow = typeof independentClaimReviews.$inferSelect;
 export type KnowledgeReleaseRow = typeof knowledgeReleases.$inferSelect;
 export type DataImportRunRow = typeof dataImportRuns.$inferSelect;
+
+export const billingCustomers = pgTable(
+  "billing_customers",
+  {
+    actorId: varchar("actor_id", { length: 100 }).primaryKey(),
+    paddleCustomerId: varchar("paddle_customer_id", { length: 100 }).notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+export const billingSubscriptions = pgTable(
+  "billing_subscriptions",
+  {
+    paddleSubscriptionId: varchar("paddle_subscription_id", { length: 100 }).primaryKey(),
+    actorId: varchar("actor_id", { length: 100 }).notNull(),
+    paddleCustomerId: varchar("paddle_customer_id", { length: 100 }).notNull(),
+    paddlePriceId: varchar("paddle_price_id", { length: 100 }).notNull(),
+    paddleProductId: varchar("paddle_product_id", { length: 100 }),
+    status: varchar("status", { length: 40 }).notNull(),
+    currentPeriodStart: timestamp("current_period_start", { withTimezone: true }),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    scheduledChange: jsonb("scheduled_change").$type<{ action?: string; effective_at?: string | null } | null>(),
+    lastEventOccurredAt: timestamp("last_event_occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("billing_subscriptions_actor_event_idx").on(table.actorId, table.lastEventOccurredAt)],
+);
+
+export const billingWebhookEvents = pgTable(
+  "billing_webhook_events",
+  {
+    eventId: varchar("event_id", { length: 100 }).primaryKey(),
+    eventType: varchar("event_type", { length: 100 }).notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+export type BillingSubscriptionRow = typeof billingSubscriptions.$inferSelect;

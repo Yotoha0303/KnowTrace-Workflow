@@ -93,6 +93,16 @@ describe("authentication proxy", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("passes the signature-verified Paddle webhook without a user session", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await proxy(new NextRequest("http://localhost/api/billing/paddle/webhook", { method: "POST" }));
+
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("allows the registration page only when upstream registration is enabled", async () => {
     const enabled = await proxy(new NextRequest("http://localhost/register"));
     expect(enabled.headers.get("x-middleware-next")).toBe("1");
