@@ -15,7 +15,7 @@ import { listCategories } from "@/features/capture/queries";
 import type { KnowledgeSearchItem, SearchEntityType } from "@/features/search/queries";
 import { searchKnowledge } from "@/features/search/queries";
 import {
-  dateInKnowTraceTimeZone,
+  hasAdvancedSearchFilters,
   normalizeDateFilter,
   normalizeSearchQuery,
   normalizeSubjectFilter,
@@ -112,9 +112,8 @@ export default async function SearchPage({
   const params = await searchParams;
   const query = normalizeSearchQuery(params.q);
   const subject = normalizeSubjectFilter(params.subject);
-  const today = dateInKnowTraceTimeZone(new Date());
-  const from = normalizeDateFilter(params.from === undefined ? today : params.from);
-  const to = normalizeDateFilter(params.to === undefined ? today : params.to);
+  const from = normalizeDateFilter(params.from);
+  const to = normalizeDateFilter(params.to);
   const { start, endExclusive } = occurredAtBounds(from, to);
   const invalidDateRange = Boolean(start && endExclusive && start >= endExclusive);
   const type = allowedTypes.has(params.type as SearchEntityType)
@@ -124,7 +123,9 @@ export default async function SearchPage({
   const categoryId = categories.some((category) => category.id === params.category)
     ? params.category
     : undefined;
-  const result = invalidDateRange
+  const hasAdvancedFilters = hasAdvancedSearchFilters({ type, categoryId, subject, from, to });
+  const hasCriteria = Boolean(query) || hasAdvancedFilters;
+  const result = invalidDateRange || !hasCriteria
     ? { query, groups: { captures: [], claims: [], evidence: [], conclusions: [] }, returnedCount: 0 }
     : await searchKnowledge({
         query,
@@ -135,19 +136,16 @@ export default async function SearchPage({
         occurredToExclusive: endExclusive,
         limitPerType: 20,
       });
-  const hasCriteria = Boolean(
-    query ||
-    subject ||
-    params.from !== undefined ||
-    params.to !== undefined ||
-    categoryId ||
-    type !== "all",
-  );
-  const resultDescription = [
-    query ? `全文“${query}”` : "",
+  const activeFilters = [
+    type !== "all" ? `对象类型“${typeLabels[type]}”` : "",
     subject ? `对象“${subject}”` : "",
+    categoryId ? `分类“${categories.find((category) => category.id === categoryId)?.name ?? ""}”` : "",
     from ? `从 ${from}` : "",
     to ? `至 ${to}` : "",
+  ].filter(Boolean).join(" · ");
+  const resultDescription = [
+    query ? `全文“${query}”` : "",
+    activeFilters ?? "",
   ].filter(Boolean).join(" · ");
 
   return (
@@ -173,68 +171,80 @@ export default async function SearchPage({
             placeholder="输入关键词、对象、事件、主张或来源摘录"
           />
         </label>
-        <label>
-          <span>对象</span>
-          <select aria-label="知识对象类型" defaultValue={type} name="type">
-            {Object.entries(typeLabels).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>分类</span>
-          <select aria-label="知识分类" defaultValue={categoryId ?? ""} name="category">
-            <option value="">全部分类</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>{category.name}</option>
-            ))}
-          </select>
-        </label>
         <button className="button button-dark" type="submit">检索</button>
-        {hasCriteria ? <Link className="button button-quiet" href="/search">清除</Link> : null}
-        <div className="knowledge-search-metadata">
-          <label>
-            <span><UserRoundSearch size={13} /> 描述对象</span>
-            <input
-              aria-label="按描述对象筛选"
-              defaultValue={subject}
-              maxLength={200}
-              name="subject"
-              placeholder="公司、人物、项目，可部分匹配"
-            />
-          </label>
-          <label>
-            <span>发生时间从</span>
-            <input aria-label="发生时间开始日期" defaultValue={from} name="from" type="date" />
-          </label>
-          <label>
-            <span>发生时间至</span>
-            <input aria-label="发生时间结束日期" defaultValue={to} name="to" type="date" />
-          </label>
-        </div>
+        {hasCriteria ? <Link className="button button-quiet" href="/search">清除全部筛选</Link> : null}
+        <details className="knowledge-search-advanced" open={hasAdvancedFilters || undefined}>
+          <summary>高级筛选{hasAdvancedFilters ? <span>当前有筛选条件</span> : null}</summary>
+          <div className="knowledge-search-advanced-fields">
+            <label>
+              <span>对象类型</span>
+              <select aria-label="知识对象类型" defaultValue={type} name="type">
+                {Object.entries(typeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>分类</span>
+              <select aria-label="知识分类" defaultValue={categoryId ?? ""} name="category">
+                <option value="">全部分类</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>{category.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span><UserRoundSearch size={13} /> 描述对象</span>
+              <input
+                aria-label="按描述对象筛选"
+                defaultValue={subject}
+                maxLength={200}
+                name="subject"
+                placeholder="公司、人物、项目，可部分匹配"
+              />
+            </label>
+            <label>
+              <span>发生时间从</span>
+              <input aria-label="发生时间开始日期" defaultValue={from} name="from" type="date" />
+            </label>
+            <label>
+              <span>发生时间至</span>
+              <input aria-label="发生时间结束日期" defaultValue={to} name="to" type="date" />
+            </label>
+          </div>
+        </details>
       </form>
 
       {invalidDateRange ? (
-        <div className="search-filter-error">发生时间的开始日期不能晚于结束日期。</div>
+        <div className="search-filter-error" role="alert">发生时间的开始日期不能晚于结束日期。</div>
       ) : !hasCriteria ? (
         <section className="search-entry-state">
           <FolderSearch size={38} />
           <div>
-            <h2>从一段记忆线索开始</h2>
-            <p>无需知道内容当时保存在哪里。结果会区分未经审核的原始材料与已有证据边界的人工结论。</p>
+            <h2>输入线索开始检索</h2>
+            <p>无需先选择筛选条件。输入关键词即可跨日期检索原始记录、主张、证据和结论。</p>
           </div>
-          <div className="search-scope-grid">
-            {groupDefinitions.map(({ key, label, icon: Icon }) => (
-              <article key={key}><Icon size={17} /><strong>{label}</strong><span>{key === "captures" ? "保留原始上下文" : key === "claims" ? "定位可检验陈述" : key === "evidence" ? "回看来源与摘录" : "回看当时证据判断"}</span></article>
-            ))}
-          </div>
+          <Link className="button button-quiet" href="/">回到收集箱</Link>
         </section>
       ) : result.returnedCount === 0 ? (
-        <div className="empty-state search-empty"><span>00</span><h3>没有找到相关知识</h3><p>尝试减少关键词、切换知识对象，或清除分类限制。</p></div>
+        <section className="empty-state search-empty" aria-labelledby="search-empty-title">
+          <span>00</span>
+          <h2 id="search-empty-title">没有找到匹配结果</h2>
+          <p>当前搜索没有匹配内容{activeFilters ? `，现有筛选条件：${activeFilters}` : ""}。匹配内容可能被这些条件排除，也可能确实没有相关记录。</p>
+          <p>可以放宽关键词或清除日期、分类、对象类型等限制后重试。</p>
+          <nav className="search-empty-actions" aria-label="空结果后的操作">
+            {query ? <Link className="button button-dark" href={`/search?q=${encodeURIComponent(query)}`}>只保留关键词重新搜索</Link> : null}
+            <Link className="button button-quiet" href="/search">清除全部筛选</Link>
+            <Link className="button button-quiet" href="/">回到收集箱</Link>
+          </nav>
+        </section>
       ) : (
         <div className="search-results">
           <div className="search-result-summary">
-            <strong>{resultDescription}</strong>
+            <div>
+              <strong>{resultDescription || "全部日期"}</strong>
+              {activeFilters ? <p>当前限制：{activeFilters}</p> : null}
+            </div>
             <span>返回 {result.returnedCount} 条结果；每类最多显示 20 条</span>
           </div>
           {groupDefinitions.map(({ key, label, eyebrow, icon: Icon }) => {

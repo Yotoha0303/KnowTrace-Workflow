@@ -27,6 +27,16 @@ export function normalizeSubjectFilter(value: string | undefined): string {
   return (value ?? "").trim().replace(/\s+/gu, " ").slice(0, SEARCH_SUBJECT_MAX_LENGTH);
 }
 
+export function hasAdvancedSearchFilters(filters: {
+  type: string;
+  categoryId?: string;
+  subject: string;
+  from: string;
+  to: string;
+}): boolean {
+  return filters.type !== "all" || Boolean(filters.categoryId || filters.subject || filters.from || filters.to);
+}
+
 export function normalizeDateFilter(value: string | undefined): string {
   const candidate = (value ?? "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(candidate)) return "";

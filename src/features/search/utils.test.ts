@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSearchPattern,
   dateInKnowTraceTimeZone,
+  hasAdvancedSearchFilters,
   makeSearchSnippet,
   normalizeDateFilter,
   normalizeSearchQuery,
@@ -19,6 +20,13 @@ describe("search utilities", () => {
   it("normalizes whitespace and bounds user queries", () => {
     expect(normalizeSearchQuery("  AI\n  知识库  ")).toBe("AI 知识库");
     expect(normalizeSearchQuery("x".repeat(120))).toHaveLength(100);
+  });
+
+  it("keeps advanced filters optional and detects active constraints", () => {
+    expect(hasAdvancedSearchFilters({ type: "all", subject: "", from: "", to: "" })).toBe(false);
+    expect(hasAdvancedSearchFilters({ type: "claim", subject: "", from: "", to: "" })).toBe(true);
+    expect(hasAdvancedSearchFilters({ type: "all", categoryId: "category-1", subject: "", from: "", to: "" })).toBe(true);
+    expect(hasAdvancedSearchFilters({ type: "all", subject: "", from: "2026-08-01", to: "" })).toBe(true);
   });
 
   it("normalizes subject and date filters", () => {

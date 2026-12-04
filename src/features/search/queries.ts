@@ -84,9 +84,6 @@ export async function searchKnowledge(options: {
   const query = normalizeSearchQuery(options.query);
   const subject = normalizeSubjectFilter(options.subject);
   const groups = emptyGroups();
-  if (!query && !subject && !options.occurredFrom && !options.occurredToExclusive) {
-    return { query, groups, returnedCount: 0 };
-  }
 
   const type = options.type ?? "all";
   const limit = Math.min(Math.max(options.limitPerType ?? 20, 1), 50);
