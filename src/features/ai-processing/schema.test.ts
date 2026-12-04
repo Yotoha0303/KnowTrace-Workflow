@@ -98,6 +98,11 @@ describe("aiSuggestionPayloadSchema", () => {
       captureId: "d92f5b20-52d0-4b3e-b9ad-3b1fd759bd6a",
       expectedCaptureVersion: 1,
       provider: "deepseek",
+      sensitiveDataRoute: {
+        trust: "trusted",
+        confirmed: true,
+        destinationLabel: "fixture trusted service",
+      },
       connection: {
         mode: "api_key",
         apiKey: "sk-test-only-credential",
@@ -127,6 +132,11 @@ describe("aiSuggestionPayloadSchema", () => {
       captureId: "d92f5b20-52d0-4b3e-b9ad-3b1fd759bd6a",
       expectedCaptureVersion: 1,
       provider: "openai",
+      sensitiveDataRoute: {
+        trust: "trusted",
+        confirmed: true,
+        destinationLabel: "fixture trusted service",
+      },
       connection: {
         mode: "ccswitch_codex_oauth",
         baseURL: "http://host.docker.internal:15721/v1",
@@ -142,6 +152,11 @@ describe("aiSuggestionPayloadSchema", () => {
       captureId: "d92f5b20-52d0-4b3e-b9ad-3b1fd759bd6a",
       expectedCaptureVersion: 1,
       provider: "openai",
+      sensitiveDataRoute: {
+        trust: "trusted",
+        confirmed: true,
+        destinationLabel: "fixture trusted service",
+      },
       connection: {
         mode: "ccswitch_auto",
         baseURL: "http://host.docker.internal:15721/v1",
@@ -186,6 +201,41 @@ describe("aiSuggestionPayloadSchema", () => {
         model: "gpt-5.6-sol",
       }).success,
     ).toBe(false);
+  });
+
+  it("blocks sensitive content from untrusted relays and unconfirmed external routes", () => {
+    const base = {
+      captureId: "d92f5b20-52d0-4b3e-b9ad-3b1fd759bd6a",
+      expectedCaptureVersion: 1,
+      provider: "openai" as const,
+    };
+    expect(organizeCaptureSchema.safeParse(base).success).toBe(false);
+    expect(
+      organizeCaptureSchema.safeParse({
+        ...base,
+        sensitiveDataRoute: {
+          trust: "untrusted_relay",
+          confirmed: true,
+          destinationLabel: "relay",
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      organizeCaptureSchema.safeParse({
+        ...base,
+        sensitiveDataRoute: {
+          trust: "trusted",
+          confirmed: false,
+          destinationLabel: "trusted service",
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      organizeCaptureSchema.safeParse({
+        ...base,
+        provider: "mock",
+      }).success,
+    ).toBe(true);
   });
 
   it("requires an optimistic capture version for a full AI rollback", () => {

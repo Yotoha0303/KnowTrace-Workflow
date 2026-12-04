@@ -25,10 +25,18 @@ import {
 import { DEFAULT_CC_SWITCH_BASE_URL } from "@/features/ai-processing/connection";
 import {
   DEFAULT_AI_SETTINGS,
+  aiServiceLabel,
   buildAIConnection,
+  sensitiveRouteInput,
   useSavedAISettings,
   type AIProvider,
 } from "@/components/ai-settings-store";
+import { SensitiveAIRouteGate, VirtualTeamFlow } from "@/components/virtual-team-flow";
+import {
+  DERIVED_LAYER_STATUS_LABELS,
+  evaluateSensitiveAIRoute,
+  mapTopicDecision,
+} from "@/features/virtual-team/roles";
 import type {
   TopicSynthesisDTO,
 } from "@/features/topic-synthesis/queries";
@@ -58,6 +66,7 @@ export function TopicSynthesisPanel({
   const { settings: savedSettings } = useSavedAISettings();
   const credentials = savedSettings ?? DEFAULT_AI_SETTINGS;
   const [providerOverride, setProviderOverride] = useState<AIProvider | null>(null);
+  const [routeConfirmed, setRouteConfirmed] = useState(false);
   const provider =
     providerOverride ??
     (savedSettings?.defaultProcessing === "ai" ? savedSettings.provider : "mock");
@@ -77,6 +86,8 @@ export function TopicSynthesisPanel({
   const usesCCSwitch =
     provider === "openai" && credentials.openAIConnectionMode !== "api_key";
   const processingMode = provider === "mock" ? "local" : "ai";
+  const routeInput = sensitiveRouteInput(credentials, provider, routeConfirmed);
+  const routeEvaluation = evaluateSensitiveAIRoute(routeInput);
 
   useEffect(() => {
     if (!processing) return;
@@ -124,6 +135,7 @@ export function TopicSynthesisPanel({
   ]);
 
   function changeProcessingMode(mode: "local" | "ai") {
+    setRouteConfirmed(false);
     setProviderOverride(
       mode === "local" ? "mock" : savedSettings?.provider ?? "openai",
     );
@@ -143,6 +155,10 @@ export function TopicSynthesisPanel({
 
   function generate() {
     setMessage("");
+    if (!routeEvaluation.allowed) {
+      setMessage(routeEvaluation.reason);
+      return;
+    }
     setProcessing(true);
     setElapsedSeconds(0);
     startTransition(async () => {
@@ -151,6 +167,7 @@ export function TopicSynthesisPanel({
           categoryId,
           provider,
           connection: connectionForRequest(),
+          sensitiveDataRoute: routeInput,
         });
         if (!result.ok) {
           setMessage(`生成失败：${result.error.message} ${failureBoundary()}`);
@@ -200,6 +217,7 @@ export function TopicSynthesisPanel({
           <p>你可以查看当前主题档案及来源，但不能重新生成、接受或驳回。</p>
         </div>
       ) : <div className="topic-synthesis-controls">
+        <VirtualTeamFlow variant="topic" />
         <label>
           <span>处理方式</span>
           <select aria-label="处理方式" disabled={busy} onChange={(event) => changeProcessingMode(event.target.value as "local" | "ai")} value={processingMode}>
@@ -220,12 +238,18 @@ export function TopicSynthesisPanel({
           </span>
           <Link href="/ai-settings">AI 配置</Link>
         </div>
+        <SensitiveAIRouteGate
+          confirmed={routeConfirmed}
+          destinationLabel={aiServiceLabel(credentials)}
+          onConfirmedChange={setRouteConfirmed}
+          trust={routeInput.trust}
+        />
         {usesCCSwitch ? (
           <div className={`topic-connection-status${connectionReady ? " is-ready" : ""}`} role="status">
             <PlugZap size={14} /><span>{connectionMessage || "等待检测"}</span>
           </div>
         ) : null}
-        <button className="button button-dark" disabled={busy || currentCaptureCount === 0 || (usesCCSwitch && !connectionReady)} onClick={generate} type="button">
+        <button className="button button-dark" disabled={busy || currentCaptureCount === 0 || !routeEvaluation.allowed || (usesCCSwitch && !connectionReady)} onClick={generate} type="button">
           {processing ? <LoaderCircle className="processing-spinner" size={16} /> : <Sparkles size={16} />}
           {processing ? `正在综合 ${elapsedSeconds}s` : usesCCSwitch && !connectionReady ? "正在确认 AI 服务可用性" : displayed ? "基于当前输入重新生成" : "生成主题综合档案"}
         </button>
@@ -245,6 +269,9 @@ export function TopicSynthesisPanel({
             </div>
             <small>{providerLabel(displayed.provider)} · {new Date(displayed.createdAt).toLocaleString("zh-CN")}</small>
           </header>
+          <p className="derived-layer-meta">
+            角色：整理员 + 审计员 + 检索员 · 来源记录：{displayed.captureRefs.map((item) => item.id).join(", ") || "无"} · 处理：{displayed.provider === "mock" ? "本地处理" : displayed.model} · 生成：{displayed.createdAt} · 状态：{DERIVED_LAYER_STATUS_LABELS[mapTopicDecision(displayed.decision, displayed.isStale)]}
+          </p>
           <p className="topic-overview">{payload.overview}</p>
           {payload.established_points.length ? (
             <section><h3>当前可归纳要点</h3><div className="topic-point-list">{payload.established_points.map((point, index) => (

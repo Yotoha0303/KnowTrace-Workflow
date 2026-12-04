@@ -154,7 +154,7 @@ export default async function SearchPage({
         <div>
           <p className="eyebrow">Unified knowledge retrieval</p>
           <h1>知识检索</h1>
-          <p>同时检索原始记录、可证伪主张、证据和人工结论，并始终回到它们的来源记录。</p>
+          <p>检索员只定位已有材料：同时检索原始记录、可证伪主张、证据和人工结论，并始终回到它们的来源记录；没有来源回链时不生成答案。</p>
         </div>
         <LibraryBig size={32} />
       </header>

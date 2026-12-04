@@ -15,8 +15,11 @@ export type OpenAIConnectionMode =
   | "ccswitch_auto"
   | "ccswitch_codex_oauth";
 
+export type ExternalAITrust = "trusted" | "untrusted_relay";
+
 export type AISettings = {
   defaultProcessing: "local" | "ai";
+  externalTrust: ExternalAITrust;
   provider: AIServiceProvider;
   rememberCredentials: boolean;
   openAIConnectionMode: OpenAIConnectionMode;
@@ -31,6 +34,7 @@ export type AISettings = {
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
   defaultProcessing: "local",
+  externalTrust: "untrusted_relay",
   provider: "openai",
   rememberCredentials: false,
   openAIConnectionMode: "ccswitch_auto",
@@ -62,6 +66,8 @@ export function parseAISettings(raw: string | null): AISettings | null {
     );
     return {
       defaultProcessing: value.defaultProcessing === "ai" ? "ai" : "local",
+      externalTrust:
+        value.externalTrust === "trusted" ? "trusted" : "untrusted_relay",
       provider: value.provider === "deepseek" ? "deepseek" : "openai",
       rememberCredentials:
         typeof value.rememberCredentials === "boolean"
@@ -190,4 +196,16 @@ export function aiServiceLabel(settings: AISettings | null) {
   return settings.openAIConnectionMode === "api_key"
     ? "OpenAI API Key"
     : "CC-Switch（跟随当前供应商）";
+}
+
+export function aiRouteTrust(settings: AISettings, provider: AIProvider) {
+  return provider === "mock" ? ("local" as const) : settings.externalTrust;
+}
+
+export function sensitiveRouteInput(settings: AISettings, provider: AIProvider, confirmed: boolean) {
+  return {
+    trust: aiRouteTrust(settings, provider),
+    confirmed,
+    destinationLabel: provider === "mock" ? "本地处理" : aiServiceLabel(settings),
+  };
 }

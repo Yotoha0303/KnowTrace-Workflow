@@ -32,10 +32,18 @@ import {
 import { DEFAULT_CC_SWITCH_BASE_URL } from "@/features/ai-processing/connection";
 import {
   DEFAULT_AI_SETTINGS,
+  aiServiceLabel,
   buildAIConnection,
+  sensitiveRouteInput,
   useSavedAISettings,
   type AIProvider,
 } from "@/components/ai-settings-store";
+import { SensitiveAIRouteGate, VirtualTeamFlow } from "@/components/virtual-team-flow";
+import {
+  DERIVED_LAYER_STATUS_LABELS,
+  evaluateSensitiveAIRoute,
+  mapSuggestionStatus,
+} from "@/features/virtual-team/roles";
 import { applySelectedContentSuggestions } from "@/features/ai-processing/content-edits";
 import type { CaptureDetailDTO, CategoryDTO } from "@/features/capture/queries";
 import { CONTENT_TYPE_LABELS, CONTENT_TYPES, type ContentType } from "@/features/capture/schema";
@@ -109,12 +117,14 @@ export function AIReviewPanel({
   const { settings: savedSettings } = useSavedAISettings();
   const credentials = savedSettings ?? DEFAULT_AI_SETTINGS;
   const [providerOverride, setProviderOverride] = useState<AIProvider | null>(null);
+  const [routeConfirmed, setRouteConfirmed] = useState(false);
   const provider =
     providerOverride ??
     (savedSettings?.defaultProcessing === "ai" ? savedSettings.provider : "mock");
   const { openAIConnectionMode, ccSwitchCodexModel, ccSwitchBaseURL, ccSwitchToken } =
     credentials;
-  const pendingSuggestion = capture.aiHistory.find((item) => item.suggestion?.status === "pending")?.suggestion;
+  const pendingRun = capture.aiHistory.find((item) => item.suggestion?.status === "pending");
+  const pendingSuggestion = pendingRun?.suggestion;
   const payload = pendingSuggestion?.payload;
   const latestAppliedOutcome = capture.aiHistory.find(
     (item) =>
@@ -160,23 +170,21 @@ export function AIReviewPanel({
     [categories],
   );
   const isBusy = processing || auditingClaimId !== null || isPending;
-  const proposedContent = useMemo(
-    () =>
-      payload
-        ? applySelectedContentSuggestions(
-            capture.content,
-            payload.content_suggestions,
-            contentSuggestionIndexes,
-          )
-        : capture.content,
-    [capture.content, contentSuggestionIndexes, payload],
-  );
+  const proposedContent = payload
+    ? applySelectedContentSuggestions(
+        capture.content,
+        payload.content_suggestions,
+        contentSuggestionIndexes,
+      )
+    : capture.content;
   const usesCCSwitchCurrentProvider =
     provider === "openai" &&
     openAIConnectionMode === "ccswitch_auto";
   const ccSwitchReady =
     ccSwitchStatus.phase === "reachable";
   const processingMode = provider === "mock" ? "local" : "ai";
+  const routeInput = sensitiveRouteInput(credentials, provider, routeConfirmed);
+  const routeEvaluation = evaluateSensitiveAIRoute(routeInput);
   const processingLabel = provider === "mock" ? "本地处理" : "AI 整理";
   const processingPhase =
     elapsedSeconds < 2
@@ -256,6 +264,7 @@ export function AIReviewPanel({
   }
 
   function changeProcessingMode(mode: "local" | "ai") {
+    setRouteConfirmed(false);
     setProviderOverride(mode === "local" ? "mock" : savedSettings?.provider ?? "openai");
   }
 
@@ -267,6 +276,10 @@ export function AIReviewPanel({
 
   function runAI() {
     setMessage("");
+    if (!routeEvaluation.allowed) {
+      setMessage(routeEvaluation.reason);
+      return;
+    }
     if (!editorReady) {
       setMessage("正在确认记录的保存状态，请稍候再试。");
       return;
@@ -291,6 +304,7 @@ export function AIReviewPanel({
           expectedCaptureVersion: capture.version,
           provider,
           connection: connectionForRequest(),
+          sensitiveDataRoute: routeInput,
         });
         if (!result.ok) {
           setMessage(`整理失败：${result.error.message} ${failureBoundary()}`);
@@ -346,6 +360,10 @@ export function AIReviewPanel({
 
   function runClaimAudit(claimId: string) {
     setMessage("");
+    if (!routeEvaluation.allowed) {
+      setMessage(routeEvaluation.reason);
+      return;
+    }
     setAuditElapsedSeconds(0);
     setAuditingClaimId(claimId);
     startTransition(async () => {
@@ -354,6 +372,7 @@ export function AIReviewPanel({
           claimId,
           provider,
           connection: connectionForRequest(),
+          sensitiveDataRoute: routeInput,
         });
         if (!result.ok) {
           setMessage(`可靠性审查失败：${result.error.message} 原始记录与证据已保留，未被覆盖。${provider === "mock" ? "本地处理不产生外部模型费用。" : "KnowTrace 无法确认外部 AI 服务是否已收费或消耗额度；再次运行会发起新请求，可能再次产生费用或消耗额度。"}`);
@@ -444,6 +463,7 @@ export function AIReviewPanel({
         <Bot size={22} />
       </div>
 
+      <VirtualTeamFlow />
       {!pendingSuggestion ? (
         <div className="ai-empty">
           <div className="ai-orbit"><Sparkles size={22} /></div>
@@ -487,6 +507,12 @@ export function AIReviewPanel({
             </span>
             <Link href="/ai-settings">AI 配置</Link>
           </div>
+          <SensitiveAIRouteGate
+            confirmed={routeConfirmed}
+            destinationLabel={aiServiceLabel(credentials)}
+            onConfirmedChange={setRouteConfirmed}
+            trust={routeInput.trust}
+          />
           {usesCCSwitchCurrentProvider ? (
             <div
               aria-live="polite"
@@ -519,7 +545,7 @@ export function AIReviewPanel({
           ) : null}
           <button
             className="button button-dark"
-            disabled={!editorReady || isBusy || (usesCCSwitchCurrentProvider && !ccSwitchReady)}
+            disabled={!editorReady || isBusy || !routeEvaluation.allowed || (usesCCSwitchCurrentProvider && !ccSwitchReady)}
             onClick={runAI}
             type="button"
           >
@@ -559,7 +585,10 @@ export function AIReviewPanel({
         <div className="suggestion-review">
           <div className="review-notice">
             <ShieldCheck size={18} />
-            <p><strong>等待你的决定</strong><br />下列内容只是建议；接受后才会写入记录。</p>
+            <p><strong>等待你的决定</strong><br />下列内容只是派生层建议；接受后才会写入记录。</p>
+            <p className="derived-layer-meta">
+              角色：整理员 + 审计员 · 来源记录：{capture.id} · 处理：{pendingRun?.provider === "mock" ? "本地处理" : pendingRun?.model || "AI 模型"} · 生成：{pendingSuggestion.createdAt} · 状态：{DERIVED_LAYER_STATUS_LABELS[mapSuggestionStatus(pendingSuggestion.status)]}
+            </p>
           </div>
           <label className="field">
             <span>建议标题</span>
@@ -734,6 +763,7 @@ export function AIReviewPanel({
                         className="button button-quiet"
                         disabled={
                           isBusy ||
+                          !routeEvaluation.allowed ||
                           (usesCCSwitchCurrentProvider && !ccSwitchReady)
                         }
                         onClick={() => runClaimAudit(claim.id)}

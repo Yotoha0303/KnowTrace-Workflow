@@ -71,6 +71,17 @@ function expectUnifiedAISettingsLink(container: HTMLElement) {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
+  window.sessionStorage.setItem(
+    "knowtrace.ai-credentials.v1",
+    JSON.stringify({
+      defaultProcessing: "local",
+      externalTrust: "trusted",
+      provider: "openai",
+      openAIConnectionMode: "ccswitch_auto",
+      rememberCredentials: false,
+    }),
+  );
   vi.clearAllMocks();
   vi.mocked(detectCCSwitchAction).mockResolvedValue({
     ok: true,
@@ -114,6 +125,8 @@ describe("ordinary AI entry points", () => {
     fireEvent.change(screen.getByLabelText("处理方式"), { target: { value: "ai" } });
     expect(screen.getByText(/会发送到已配置的 AI 服务/)).toBeTruthy();
     expect(screen.getByText(/费用\/额度：由该服务决定，当前无法确认/)).toBeTruthy();
+    expect(screen.getByLabelText("虚拟团队处理流程")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/我确认本次将内容发送到/));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /整理这条记录/ })).not.toHaveProperty(
         "disabled",
@@ -167,6 +180,8 @@ describe("ordinary AI entry points", () => {
 
     fireEvent.change(screen.getByLabelText("处理方式"), { target: { value: "ai" } });
     expect(screen.getByText(/记录、主张与人工结论快照会发送到已配置的 AI 服务/)).toBeTruthy();
+    expect(screen.getByLabelText("虚拟团队处理流程")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/我确认本次将内容发送到/));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "生成主题综合档案" })).not.toHaveProperty(
         "disabled",
@@ -178,6 +193,27 @@ describe("ordinary AI entry points", () => {
     expect(vi.mocked(generateTopicSynthesisAction).mock.calls[1]?.[0]).toMatchObject({
       provider: "openai",
     });
+  });
+});
+
+describe("sensitive route gate", () => {
+  it("blocks external AI by default when the route is untrusted", () => {
+    window.sessionStorage.clear();
+    render(
+      <AIReviewPanel
+        capture={capture}
+        categories={[]}
+        editorReady
+        hasUnsavedChanges={false}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("处理方式"), { target: { value: "ai" } });
+    expect(screen.getByText(/中转或不可信线路，已阻断发送/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /正在确认 AI 服务可用性|整理这条记录/ })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(organizeCaptureAction).not.toHaveBeenCalled();
   });
 });
 

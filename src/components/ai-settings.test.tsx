@@ -58,6 +58,7 @@ describe("unified AI settings store", () => {
     expect(parsed?.provider).toBe("openai");
     expect(parsed?.openAIConnectionMode).toBe("ccswitch_auto");
     expect(parsed?.rememberCredentials).toBe(true);
+    expect(parsed?.externalTrust).toBe("untrusted_relay");
   });
 
   it("strips secrets when credential remembering is off", () => {

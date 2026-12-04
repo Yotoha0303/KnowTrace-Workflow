@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { aiConnectionSchema } from "@/features/ai-processing/schema";
+import {
+  aiConnectionSchema,
+  sensitiveDataRouteSchema,
+  sensitiveRouteIssue,
+} from "@/features/ai-processing/schema";
 
 export const TOPIC_SYNTHESIS_BOUNDARY_NOTICE =
   "AI 档案只归纳当前项目中已有的记录、主张与人工审核，不会联网补证，也不代表事实已经被证实。";
@@ -49,8 +53,13 @@ export const generateTopicSynthesisSchema = z
     categoryId: z.uuid(),
     provider: z.enum(["mock", "openai", "deepseek"]).optional(),
     connection: aiConnectionSchema.optional(),
+    sensitiveDataRoute: sensitiveDataRouteSchema.optional(),
   })
   .superRefine((input, context) => {
+    const routeIssue = sensitiveRouteIssue(input);
+    if (routeIssue) {
+      context.addIssue({ code: "custom", message: routeIssue, path: ["sensitiveDataRoute"] });
+    }
     if (
       (input.connection?.mode === "ccswitch" ||
         input.connection?.mode === "ccswitch_auto" ||

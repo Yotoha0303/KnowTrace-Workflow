@@ -49,9 +49,9 @@ import {
   type ClaimAuditEvidenceInput,
 } from "./claim-audit";
 
-const PROMPT_VERSION = "organize-v2";
+const PROMPT_VERSION = "organize-v3-virtual-team";
 const SCHEMA_VERSION = "suggestion-v2";
-const CLAIM_AUDIT_PROMPT_VERSION = "claim-audit-v1";
+const CLAIM_AUDIT_PROMPT_VERSION = "claim-audit-v2-virtual-team";
 const CLAIM_AUDIT_SCHEMA_VERSION = "claim-audit-v1";
 
 function errorCode(error: unknown): string {
@@ -204,6 +204,7 @@ export async function organizeCapture(input: {
   expectedCaptureVersion: number;
   provider?: AIProviderName;
   connection?: AIConnectionInput;
+  sensitiveDataRoute?: unknown;
 }) {
   const scope = await requireCaptureAccess(input.captureId);
   const [capture] = await db
@@ -333,6 +334,7 @@ export async function auditClaim(input: {
   claimId: string;
   provider?: AIProviderName;
   connection?: AIConnectionInput;
+  sensitiveDataRoute?: unknown;
 }) {
   const scope = await requireClaimAccess(input.claimId);
   const [claimContext] = await db

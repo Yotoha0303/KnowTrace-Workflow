@@ -31,7 +31,7 @@ import {
   type TopicSourceSnapshot,
 } from "./invariants";
 
-const PROMPT_VERSION = "topic-synthesis-v1";
+const PROMPT_VERSION = "topic-synthesis-v2-virtual-team";
 const SCHEMA_VERSION = "topic-synthesis-v1";
 const MAX_CAPTURE_COUNT = 100;
 const MAX_CAPTURE_CONTENT_CHARS = 3_000;
@@ -154,6 +154,7 @@ export async function generateTopicSynthesis(input: {
   categoryId: string;
   provider?: AIProviderName;
   connection?: AIConnectionInput;
+  sensitiveDataRoute?: unknown;
 }) {
   const scope = await requireCategoryAccess(input.categoryId);
   const [category] = await db

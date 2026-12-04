@@ -92,6 +92,31 @@ export const aiConnectionSchema = z.discriminatedUnion("mode", [
 
 export type AIConnectionInput = z.infer<typeof aiConnectionSchema>;
 
+export const sensitiveDataRouteSchema = z.object({
+  trust: z.enum(["local", "trusted", "untrusted_relay"]),
+  confirmed: z.boolean(),
+  destinationLabel: z.string().trim().min(1).max(120),
+});
+
+export type SensitiveDataRouteInput = z.infer<typeof sensitiveDataRouteSchema>;
+
+export function sensitiveRouteIssue(input: {
+  provider?: "mock" | "openai" | "deepseek";
+  sensitiveDataRoute?: SensitiveDataRouteInput;
+}) {
+  if (input.provider === "mock") return null;
+  if (!input.sensitiveDataRoute) {
+    return "外部 AI 运行前必须明确目的地、信任边界并由用户确认。";
+  }
+  if (input.sensitiveDataRoute.trust === "untrusted_relay") {
+    return "个人知识库默认按敏感内容处理，中转或不可信线路不得处理；请改用本地处理或等待可信线路。";
+  }
+  if (input.sensitiveDataRoute.trust !== "trusted" || !input.sensitiveDataRoute.confirmed) {
+    return "外部 AI 运行前必须确认本次发送目的地。";
+  }
+  return null;
+}
+
 const ccSwitchConnectionBaseSchema = z.object({
   baseURL: z.string().trim().min(1).max(500),
   apiKey: z.string().trim().max(1_000).optional(),
@@ -256,8 +281,13 @@ export const organizeCaptureSchema = z
     expectedCaptureVersion: z.number().int().positive(),
     provider: z.enum(["mock", "openai", "deepseek"]).optional(),
     connection: aiConnectionSchema.optional(),
+    sensitiveDataRoute: sensitiveDataRouteSchema.optional(),
   })
   .superRefine((input, context) => {
+    const routeIssue = sensitiveRouteIssue(input);
+    if (routeIssue) {
+      context.addIssue({ code: "custom", message: routeIssue, path: ["sensitiveDataRoute"] });
+    }
     if (
       (input.connection?.mode === "ccswitch" ||
         input.connection?.mode === "ccswitch_auto" ||
@@ -288,8 +318,13 @@ export const auditClaimSchema = z
     claimId: z.uuid(),
     provider: z.enum(["mock", "openai", "deepseek"]).optional(),
     connection: aiConnectionSchema.optional(),
+    sensitiveDataRoute: sensitiveDataRouteSchema.optional(),
   })
   .superRefine((input, context) => {
+    const routeIssue = sensitiveRouteIssue(input);
+    if (routeIssue) {
+      context.addIssue({ code: "custom", message: routeIssue, path: ["sensitiveDataRoute"] });
+    }
     if (
       (input.connection?.mode === "ccswitch" ||
         input.connection?.mode === "ccswitch_auto" ||
