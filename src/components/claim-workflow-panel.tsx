@@ -864,7 +864,7 @@ export function ClaimWorkflowPanel({
   readOnly?: boolean;
 }) {
   return (
-    <section className="claim-workflow-panel" id="claims">
+    <section className="claim-workflow-panel">
       <div className="panel-heading">
         <div>
           <p className="eyebrow">Falsifiable claims</p>

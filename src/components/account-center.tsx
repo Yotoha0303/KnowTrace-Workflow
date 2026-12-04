@@ -23,6 +23,7 @@ import {
   type Permission,
   type Role,
 } from "@/features/auth/go-user-system";
+import { PasswordInput } from "@/components/password-input";
 
 type Props = {
   adminLoadError: string | null;
@@ -201,7 +202,7 @@ function PasswordField({ autoComplete, errors, help = "必填。", label, minLen
   return (
     <label className="field">
       <span>{label}</span>
-      <input autoComplete={autoComplete} minLength={minLength} name={name} required type="password" />
+      <PasswordInput autoComplete={autoComplete} label={label} minLength={minLength} name={name} required />
       <small>{help}</small>
       <FieldError errors={errors} />
     </label>

@@ -169,13 +169,7 @@ function parseCredentials(raw: string | null): SessionCredentials | null {
 }
 
 function historyProviderLabel(provider: string): string {
-  if (provider === "ccswitch-current-provider") return "CC-Switch · 当前供应商";
-  if (provider === "openai-ccswitch") return "OpenAI · CC-Switch";
-  if (provider === "ccswitch-codex-oauth") return "CC-Switch · Codex OAuth";
-  if (provider === "openai") return "OpenAI";
-  if (provider === "deepseek") return "DeepSeek";
-  if (provider === "mock") return "本地规则";
-  return provider;
+  return provider === "mock" ? "本地处理" : "AI 整理";
 }
 
 export function AIReviewPanel({
@@ -255,7 +249,7 @@ export function AIReviewPanel({
     useState<CCSwitchConnectionStatus>({
       phase: "idle",
       title: "等待检测",
-      message: "选择 CC-Switch 后会自动检查本地代理。",
+      message: "选择 AI 整理后会自动检查已配置服务。",
     });
   const categoryNames = useMemo(
     () => new Map(categories.map((category) => [category.id, category.name])),
@@ -278,24 +272,14 @@ export function AIReviewPanel({
     openAIConnectionMode === "ccswitch_auto";
   const ccSwitchReady =
     ccSwitchStatus.phase === "reachable" || ccSwitchStatus.phase === "ready";
-  const providerDisplayName =
-    provider === "openai"
-      ? openAIConnectionMode === "ccswitch_codex_oauth"
-        ? "CC-Switch · Codex OAuth"
-        : openAIConnectionMode === "ccswitch_auto"
-          ? "CC-Switch · 当前供应商"
-        : openAIConnectionMode === "ccswitch"
-          ? "OpenAI · CC-Switch"
-          : "OpenAI · 官方 API"
-      : provider === "deepseek"
-        ? "DeepSeek"
-        : "本地规则";
+  const processingMode = provider === "mock" ? "local" : "ai";
+  const processingLabel = provider === "mock" ? "本地处理" : "AI 整理";
   const processingPhase =
     elapsedSeconds < 2
       ? "正在创建处理任务…"
       : elapsedSeconds < 8
         ? "AI 正在分析原文与现有分类…"
-        : "正在等待模型生成并校验结构化建议…";
+        : "正在生成并校验整理建议…";
 
   useEffect(() => {
     if (!processing) return;
@@ -324,8 +308,8 @@ export function AIReviewPanel({
     const timer = window.setTimeout(() => {
       setCCSwitchStatus({
         phase: "checking",
-        title: "正在自动检测 CC-Switch",
-        message: "健康检查不会调用模型，也不会消耗额度。",
+        title: "正在确认 AI 服务可用性",
+        message: "可用性检查不会发送这条记录，也不会消耗整理额度。",
       });
       void (async () => {
         const result = await detectCCSwitchAction({
@@ -337,23 +321,15 @@ export function AIReviewPanel({
             result.data.directMessagesCompatible || result.data.routeActive;
           setCCSwitchStatus({
             phase: routeUsable ? "reachable" : "error",
-            title: result.data.activeProvider
-              ? `已识别当前供应商：${result.data.activeProvider}`
-              : "已检测到 CC-Switch",
-            message: result.data.activeProvider
-              ? result.data.directMessagesCompatible
-                ? `已确认 ${result.data.activeProvider} 可通过 CC-Switch Messages 兼容入口工作（${result.data.latencyMs}ms），现在可以直接开始整理。`
-                : result.data.routeActive
-                  ? `CC-Switch ${result.data.activeAppType ?? "当前"} 路由目标已就绪（${result.data.latencyMs}ms），现在可以直接开始整理。`
-                  : `已读取 CC-Switch 当前供应商（${result.data.latencyMs}ms），但尚未发现可安全使用的代理协议。可运行模型测试查看具体错误。`
-              : routeUsable
-                ? `本地代理和模型路由已就绪（${result.data.latencyMs}ms）；供应商名称未识别，但可以直接开始整理。`
-                : `本地代理响应正常（${result.data.latencyMs}ms），但未发现可用模型路由。请运行模型测试查看具体错误。`,
+            title: routeUsable ? "AI 服务已就绪" : "AI 服务暂不可用",
+            message: routeUsable
+              ? "已配置服务可用，可以开始整理。"
+              : "尚未发现可用服务；可在高级设置中检查配置，或改用本地处理。",
           });
         } else {
           setCCSwitchStatus({
             phase: "error",
-            title: "未能连接 CC-Switch",
+            title: "AI 服务暂不可用",
             message: result.error.message,
           });
         }
@@ -451,8 +427,8 @@ export function AIReviewPanel({
   function testCCSwitchConnection() {
     setCCSwitchStatus({
       phase: "testing",
-      title: "正在测试当前供应商",
-      message: "正在发送一个极小的结构化请求，通常几秒内完成。",
+      title: "正在测试 AI 服务",
+      message: "正在发送一个极小的测试请求，通常几秒内完成。",
     });
     startConnectionTransition(async () => {
       const result = await testCCSwitchCurrentProviderAction({
@@ -463,19 +439,27 @@ export function AIReviewPanel({
       if (result.ok) {
         setCCSwitchStatus({
           phase: "ready",
-          title: result.data.providerName
-            ? `${result.data.providerName} 可用于 AI 整理`
-            : "当前供应商可用于 AI 整理",
-          message: `${result.data.appType ?? "当前"} · ${result.data.protocol} · ${result.data.routedModel} → ${result.data.actualModel}（${result.data.latencyMs}ms）`,
+          title: "AI 服务可用于整理",
+          message: `测试完成（${result.data.latencyMs}ms）。`,
         });
       } else {
         setCCSwitchStatus({
           phase: "error",
-          title: "当前供应商暂不可用于 AI 整理",
+          title: "AI 服务暂不可用于整理",
           message: result.error.message,
         });
       }
     });
+  }
+
+  function changeProcessingMode(mode: "local" | "ai") {
+    setProvider(mode === "local" ? "mock" : provider === "mock" ? "openai" : provider);
+  }
+
+  function failureBoundary() {
+    return provider === "mock"
+      ? "原始记录已保留，未被覆盖。本地处理不产生外部模型费用。"
+      : "原始记录已保留，未被覆盖。KnowTrace 无法确认外部 AI 服务是否已收费或消耗额度；再次点击会发起新请求，可能再次产生费用或消耗额度。";
   }
 
   function runAI() {
@@ -486,7 +470,7 @@ export function AIReviewPanel({
     }
     if (hasUnsavedChanges) {
       setMessage(
-        `检测到原始记录有未保存修改。请先保存，再分析已保存版本 v${capture.version}。`,
+        `检测到原始记录有未保存修改。请先保存，再整理已保存版本 v${capture.version}。`,
       );
       const saveButton = document.querySelector<HTMLButtonElement>(
         "#capture-save-button",
@@ -506,10 +490,12 @@ export function AIReviewPanel({
           connection: connectionForRequest(),
         });
         if (!result.ok) {
-          setMessage(result.error.message);
+          setMessage(`整理失败：${result.error.message} ${failureBoundary()}`);
           return;
         }
         router.refresh();
+      } catch {
+        setMessage(`整理失败：请求未完成。${failureBoundary()}`);
       } finally {
         setProcessing(false);
       }
@@ -567,7 +553,7 @@ export function AIReviewPanel({
           connection: connectionForRequest(),
         });
         if (!result.ok) {
-          setMessage(result.error.message);
+          setMessage(`可靠性审查失败：${result.error.message} 原始记录与证据已保留，未被覆盖。${provider === "mock" ? "本地处理不产生外部模型费用。" : "KnowTrace 无法确认外部 AI 服务是否已收费或消耗额度；再次运行会发起新请求，可能再次产生费用或消耗额度。"}`);
           return;
         }
         router.refresh();
@@ -649,8 +635,8 @@ export function AIReviewPanel({
     <section className="ai-panel">
       <div className="panel-heading">
         <div>
-          <p className="eyebrow">Assisted processing</p>
-          <h2>AI 整理台</h2>
+          <p className="eyebrow">按需整理</p>
+          <h2>整理这条记录</h2>
         </div>
         <Bot size={22} />
       </div>
@@ -659,24 +645,44 @@ export function AIReviewPanel({
         <div className="ai-empty">
           <div className="ai-orbit"><Sparkles size={22} /></div>
           <h3>生成一份可审阅的整理建议</h3>
-          <p>AI 会给出少量分类和局部原文修改建议。任何内容都要经过你勾选、接受后才会写回。</p>
+          <p>整理会给出少量分类和局部原文修改建议。任何内容都要经过你勾选、接受后才会写回。</p>
           <div className={`ai-save-preflight${!editorReady ? " is-checking" : hasUnsavedChanges ? " is-unsaved" : " is-saved"}`}>
             {!editorReady ? <LoaderCircle className="processing-spinner" size={17} /> : hasUnsavedChanges ? <CircleAlert size={17} /> : <Save size={17} />}
             <div>
-              <strong>{!editorReady ? "正在确认保存状态" : hasUnsavedChanges ? "请先保存当前修改" : `将分析已保存版本 v${capture.version}`}</strong>
+              <strong>{!editorReady ? "正在确认保存状态" : hasUnsavedChanges ? "请先保存当前修改" : `将整理已保存版本 v${capture.version}`}</strong>
               <p>
                 {!editorReady
-                  ? "确认完成前不会启动 AI，避免遗漏正在编辑的内容。"
+                  ? "确认完成前不会开始整理，避免遗漏正在编辑的内容。"
                   : hasUnsavedChanges
-                  ? "AI 不会分析左侧尚未保存的内容；点击整理会定位到“保存修改”。"
-                  : "AI 只读取数据库中的已保存内容，不会读取正在编辑但尚未保存的文字。"}
+                  ? "整理不会读取尚未保存的内容；点击整理会定位到“保存修改”。"
+                  : "整理只读取已保存内容，不会读取正在编辑但尚未保存的文字。"}
               </p>
             </div>
           </div>
           <label className="provider-select">
-            <span>处理引擎</span>
+            <span>处理方式</span>
+            <select
+              aria-label="处理方式"
+              disabled={!editorReady || isBusy}
+              value={processingMode}
+              onChange={(event) => changeProcessingMode(event.target.value as "local" | "ai")}
+            >
+              <option value="local">本地处理（不调用外部 AI）</option>
+              <option value="ai">AI 整理（自动使用已配置服务）</option>
+            </select>
+          </label>
+          <p className="ai-data-boundary">
+            {provider === "mock"
+              ? "数据去向：本地处理，不发送到外部 AI。费用/额度：不产生外部模型费用。"
+              : "数据去向：已保存的标题、原文、内容类型和分类信息会发送到已配置的 AI 服务。费用/额度：由该服务决定，当前无法确认；失败后重试会发起新请求，可能再次产生费用或消耗额度。"}
+          </p>
+          <details className="ai-advanced-settings">
+            <summary>高级 AI 设置（通常无需修改）</summary>
+            <div className="ai-advanced-settings-body">
+          <label className="provider-select">
+            <span>已配置服务</span>
             <select disabled={!editorReady || isBusy} value={provider} onChange={(event) => setProvider(event.target.value as typeof provider)}>
-              <option value="mock">本地规则（无需密钥）</option>
+              <option value="mock">本地处理</option>
               <option value="openai">CC-Switch / OpenAI</option>
               <option value="deepseek">DeepSeek</option>
             </select>
@@ -879,11 +885,13 @@ export function AIReviewPanel({
               <span>仅在当前浏览器标签页记住凭据</span>
             </label>
           ) : null}
+            </div>
+          </details>
           {processing ? (
             <div aria-live="polite" className="ai-processing-status" role="status">
               <LoaderCircle className="processing-spinner" size={20} />
               <div>
-                <strong>{providerDisplayName} 正在整理</strong>
+                <strong>{processingLabel}正在进行</strong>
                 <p>{processingPhase}</p>
               </div>
               <time>{elapsedSeconds}s</time>
@@ -896,7 +904,7 @@ export function AIReviewPanel({
             onClick={runAI}
             type="button"
           >
-            <Sparkles size={16} /> {processing ? "处理中，请稍候" : !editorReady ? "正在确认保存状态…" : hasUnsavedChanges ? "先保存，再开始 AI 整理" : usesCCSwitchCurrentProvider && !ccSwitchReady ? "正在确认 CC-Switch 可用性" : `开始分析版本 v${capture.version}`}
+            <Sparkles size={16} /> {processing ? "处理中，请稍候" : !editorReady ? "正在确认保存状态…" : hasUnsavedChanges ? "先保存，再整理这条记录" : usesCCSwitchCurrentProvider && !ccSwitchReady ? "正在确认 AI 服务可用性" : "整理这条记录"}
           </button>
           {rollbackableSuggestion ? (
             <div className="ai-rollback-card">
@@ -970,6 +978,8 @@ export function AIReviewPanel({
             </div>
           ) : null}
 
+          <details className="suggestion-progressive">
+            <summary>查看原文修改建议</summary>
           <div className="suggestion-block content-comparison-block">
             <div className="content-comparison-heading">
               <div>
@@ -1014,7 +1024,10 @@ export function AIReviewPanel({
             </div>
           ) : null}
 
+          </details>
           {payload!.claim_candidates.length ? (
+            <details className="suggestion-progressive">
+              <summary>形成可引用结论时再用：查看主张候选</summary>
             <div className="suggestion-block claim-candidate-block">
               <h3>可证伪主张候选 · 默认不创建</h3>
               <p className="suggestion-help">
@@ -1038,8 +1051,10 @@ export function AIReviewPanel({
                 ))}
               </div>
             </div>
+            </details>
           ) : null}
-
+          <details className="suggestion-progressive">
+            <summary>查看语义片段与可继续追问</summary>
           <div className="suggestion-block">
             <h3>原文语义片段</h3>
             <div className="semantic-list">
@@ -1059,6 +1074,7 @@ export function AIReviewPanel({
               <ul>{payload!.open_questions.map((question) => <li key={question}>{question}</li>)}</ul>
             </div>
           ) : null}
+          </details>
           {payload!.quality_flags.map((flag) => (
             <p className="quality-flag" key={flag.code}>{flag.message}</p>
           ))}
@@ -1073,10 +1089,11 @@ export function AIReviewPanel({
       {message ? <p className="form-error action-message">{message}</p> : null}
 
       {!pendingSuggestion && capture.claims.some((claim) => claim.status !== "withdrawn") ? (
-        <div className="claim-ai-audit-section">
+        <details className="claim-ai-audit-section">
+          <summary>形成可引用结论时再用：AI 可靠性审查</summary>
           <div className="claim-ai-audit-heading">
             <div>
-              <p className="eyebrow">Evidence audit</p>
+              <p className="eyebrow">按需复核</p>
               <h3>AI 可靠性审查</h3>
             </div>
             <ShieldCheck size={20} />
@@ -1157,7 +1174,7 @@ export function AIReviewPanel({
                           </div>
                         ) : null}
                         <small>
-                          {latestAudit.payload.boundary_notice} · {historyProviderLabel(latestAudit.provider)} / {latestAudit.model}
+                          {latestAudit.payload.boundary_notice} · {historyProviderLabel(latestAudit.provider)}
                           {latestAudit.latencyMs
                             ? ` · ${(latestAudit.latencyMs / 1_000).toFixed(1)}s`
                             : ""}
@@ -1172,7 +1189,7 @@ export function AIReviewPanel({
                 );
               })}
           </div>
-        </div>
+        </details>
       ) : null}
 
       {capture.aiHistory.length ? (
@@ -1181,7 +1198,7 @@ export function AIReviewPanel({
           {capture.aiHistory.map((item) => (
             <div key={item.id}>
               <span>
-                {item.taskType === "claim_audit" ? "可靠性审查" : "内容整理"} · {historyProviderLabel(item.provider)} / {item.model}
+                {item.taskType === "claim_audit" ? "可靠性审查" : "内容整理"} · {historyProviderLabel(item.provider)}
               </span>
               <small>
                 {item.suggestion ? statusLabels[item.suggestion.status] : runStatusLabels[item.status]}

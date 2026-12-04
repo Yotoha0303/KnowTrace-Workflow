@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, LoaderCircle, LogIn } from "lucide-react";
 
+import { PasswordInput } from "@/components/password-input";
+
 export function LoginForm({ registrationEnabled }: { registrationEnabled: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -112,7 +114,7 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
         密码
         <span className="input-with-icon">
           <KeyRound size={16} />
-          <input autoComplete="current-password" maxLength={72} onChange={(event) => setPassword(event.target.value)} required type="password" value={password} />
+          <PasswordInput autoComplete="current-password" label="密码" maxLength={72} onChange={(event) => setPassword(event.target.value)} required value={password} />
         </span>
       </label>
       <button

@@ -8,6 +8,7 @@ import {
   registerAccountAction,
   type AccountActionState,
 } from "@/app/account/actions";
+import { PasswordInput } from "@/components/password-input";
 
 const initialState: AccountActionState = { status: "idle", message: "" };
 
@@ -33,7 +34,7 @@ export function RegisterForm() {
         密码 <small>必填，至少 12 个字符且最多 72 字节</small>
         <span className="input-with-icon">
           <KeyRound size={16} />
-          <input autoComplete="new-password" minLength={12} name="password" required type="password" />
+          <PasswordInput autoComplete="new-password" label="密码" minLength={12} name="password" required />
         </span>
         <FieldError errors={state.fieldErrors?.password} />
       </label>
@@ -41,7 +42,7 @@ export function RegisterForm() {
         确认密码 <small>必填，必须与上方一致</small>
         <span className="input-with-icon">
           <KeyRound size={16} />
-          <input autoComplete="new-password" minLength={12} name="passwordConfirm" required type="password" />
+          <PasswordInput autoComplete="new-password" label="确认密码" minLength={12} name="passwordConfirm" required />
         </span>
         <FieldError errors={state.fieldErrors?.passwordConfirm} />
       </label>

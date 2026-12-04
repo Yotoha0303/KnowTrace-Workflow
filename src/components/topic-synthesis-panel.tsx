@@ -61,12 +61,7 @@ const supportLabels = {
 } as const;
 
 function providerLabel(provider: string) {
-  if (provider === "ccswitch-current-provider") return "CC-Switch · 当前供应商";
-  if (provider === "ccswitch-codex-oauth") return "CC-Switch · Codex OAuth";
-  if (provider === "openai-ccswitch") return "OpenAI · CC-Switch";
-  if (provider === "deepseek") return "DeepSeek";
-  if (provider === "openai") return "OpenAI";
-  return "本地规则";
+  return provider === "mock" ? "本地处理" : "AI 生成";
 }
 
 function parseCredentials(raw: string | null): Credentials {
@@ -141,6 +136,7 @@ export function TopicSynthesisPanel({
   const busy = processing || isPending || isConnectionPending;
   const usesCCSwitch =
     provider === "openai" && credentials.openAIConnectionMode !== "api_key";
+  const processingMode = provider === "mock" ? "local" : "ai";
 
   useEffect(() => {
     if (!processing) return;
@@ -156,7 +152,7 @@ export function TopicSynthesisPanel({
     if (!usesCCSwitch) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      setConnectionMessage("正在自动检测 CC-Switch…");
+      setConnectionMessage("正在确认 AI 服务可用性…");
       setConnectionReady(false);
       void detectCCSwitchAction({
         baseURL: credentials.ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
@@ -167,15 +163,9 @@ export function TopicSynthesisPanel({
             result.data.directMessagesCompatible || result.data.routeActive;
           setConnectionReady(routeUsable);
           setConnectionMessage(
-            result.data.activeProvider
-              ? result.data.directMessagesCompatible
-                ? `已识别 ${result.data.activeProvider}，CC-Switch Messages 兼容入口已就绪（${result.data.latencyMs}ms），可直接生成。`
-                : result.data.routeActive
-                  ? `已识别 ${result.data.activeProvider}（${result.data.activeAppType ?? "当前"}，${result.data.latencyMs}ms），可直接生成。`
-                  : `已识别 ${result.data.activeProvider}（${result.data.latencyMs}ms），但尚未发现可用代理协议；可运行模型测试排查。`
-              : routeUsable
-                ? `已检测到可用的 CC-Switch 模型路由（${result.data.latencyMs}ms），可直接生成。`
-                : `已检测到 CC-Switch（${result.data.latencyMs}ms），但未发现可用模型路由。`,
+            routeUsable
+              ? "AI 服务已就绪，可直接生成。"
+              : "AI 服务暂不可用；可在高级设置中检查配置，或改用本地处理。",
           );
         } else {
           setConnectionMessage(result.error.message);
@@ -210,6 +200,16 @@ export function TopicSynthesisPanel({
       window.sessionStorage.removeItem(AI_CREDENTIAL_SESSION_KEY);
     }
     window.dispatchEvent(new Event("knowtrace-ai-credentials-changed"));
+  }
+
+  function changeProcessingMode(mode: "local" | "ai") {
+    changeProvider(mode === "local" ? "mock" : provider === "mock" ? "openai" : provider);
+  }
+
+  function failureBoundary() {
+    return provider === "mock"
+      ? "原始记录与已有档案已保留，未被覆盖。本地处理不产生外部模型费用。"
+      : "原始记录与已有档案已保留，未被覆盖。KnowTrace 无法确认外部 AI 服务是否已收费或消耗额度；再次生成会发起新请求，可能再次产生费用或消耗额度。";
   }
 
   function changeProvider(next: Provider) {
@@ -281,18 +281,23 @@ export function TopicSynthesisPanel({
     setProcessing(true);
     setElapsedSeconds(0);
     startTransition(async () => {
-      const result = await generateTopicSynthesisAction({
-        categoryId,
-        provider,
-        connection: connectionForRequest(),
-      });
-      setProcessing(false);
-      if (!result.ok) {
-        setMessage(result.error.message);
-        return;
+      try {
+        const result = await generateTopicSynthesisAction({
+          categoryId,
+          provider,
+          connection: connectionForRequest(),
+        });
+        if (!result.ok) {
+          setMessage(`生成失败：${result.error.message} ${failureBoundary()}`);
+          return;
+        }
+        setMessage("主题档案已生成，请检查引用与边界后决定是否接受。");
+        router.refresh();
+      } catch {
+        setMessage(`生成失败：请求未完成。${failureBoundary()}`);
+      } finally {
+        setProcessing(false);
       }
-      setMessage("主题档案已生成，请检查引用与边界后决定是否接受。");
-      router.refresh();
     });
   }
 
@@ -314,7 +319,7 @@ export function TopicSynthesisPanel({
   }
 
   function testConnection() {
-    setConnectionMessage("正在发送最小模型请求…");
+    setConnectionMessage("正在发送极小的 AI 测试请求…");
     startConnectionTransition(async () => {
       const result = await testCCSwitchCurrentProviderAction({
         baseURL: credentials.ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
@@ -323,9 +328,7 @@ export function TopicSynthesisPanel({
       });
       if (result.ok) {
         setConnectionReady(true);
-        setConnectionMessage(
-          `AI 测试成功：${result.data.providerName ?? "当前供应商"} · ${result.data.appType ?? "当前"} · ${result.data.protocol} · ${result.data.routedModel} → ${result.data.actualModel}（${result.data.latencyMs}ms）`,
-        );
+        setConnectionMessage(`AI 服务测试成功（${result.data.latencyMs}ms）。`);
       } else {
         setConnectionReady(false);
         setConnectionMessage(result.error.message);
@@ -337,9 +340,9 @@ export function TopicSynthesisPanel({
     <section className="topic-synthesis-panel" aria-label="AI 主题综合档案">
       <header className="topic-synthesis-heading">
         <div>
-          <p className="eyebrow">AI synthesis</p>
+          <p className="eyebrow">按需生成</p>
           <h2>主题综合档案</h2>
-          <p>综合当前 {currentCaptureCount} 条活跃记录；AI 输出必须回链到输入，接受前不会成为当前档案。</p>
+          <p>综合当前 {currentCaptureCount} 条活跃记录；生成结果必须回链到输入，接受前不会成为当前档案。</p>
         </div>
         <Bot size={24} />
       </header>
@@ -352,8 +355,23 @@ export function TopicSynthesisPanel({
       ) : <div className="topic-synthesis-controls">
         <label>
           <span>处理方式</span>
-          <select disabled={busy} onChange={(event) => changeProvider(event.target.value as Provider)} value={provider}>
-            <option value="mock">本地规则（不调用外部 AI）</option>
+          <select aria-label="处理方式" disabled={busy} onChange={(event) => changeProcessingMode(event.target.value as "local" | "ai")} value={processingMode}>
+            <option value="local">本地处理（不调用外部 AI）</option>
+            <option value="ai">AI 生成（自动使用已配置服务）</option>
+          </select>
+        </label>
+        <p className="ai-data-boundary">
+          {provider === "mock"
+            ? "数据去向：本地处理，不发送到外部 AI。费用/额度：不产生外部模型费用。"
+            : "数据去向：当前主题的记录、主张与人工结论快照会发送到已配置的 AI 服务。费用/额度：由该服务决定，当前无法确认；失败后重试会发起新请求，可能再次产生费用或消耗额度。"}
+        </p>
+        <details className="ai-advanced-settings">
+          <summary>高级 AI 设置（通常无需修改）</summary>
+          <div className="ai-advanced-settings-body">
+        <label>
+          <span>已配置服务</span>
+          <select aria-label="已配置服务" disabled={busy} onChange={(event) => changeProvider(event.target.value as Provider)} value={provider}>
+            <option value="mock">本地处理</option>
             <option value="openai">CC-Switch / OpenAI</option>
             <option value="deepseek">DeepSeek</option>
           </select>
@@ -399,15 +417,17 @@ export function TopicSynthesisPanel({
         {provider !== "mock" ? (
           <label className="topic-remember"><input checked={rememberCredentials} onChange={(event) => toggleRemember(event.target.checked)} type="checkbox" /><span>仅在当前浏览器标签页记住凭据</span></label>
         ) : null}
+          </div>
+        </details>
         <button className="button button-dark" disabled={busy || currentCaptureCount === 0 || (usesCCSwitch && !connectionReady)} onClick={generate} type="button">
           {processing ? <LoaderCircle className="processing-spinner" size={16} /> : <Sparkles size={16} />}
-          {processing ? `正在综合 ${elapsedSeconds}s` : usesCCSwitch && !connectionReady ? "正在确认 CC-Switch 可用性" : displayed ? "基于当前输入重新生成" : "生成主题综合档案"}
+          {processing ? `正在综合 ${elapsedSeconds}s` : usesCCSwitch && !connectionReady ? "正在确认 AI 服务可用性" : displayed ? "基于当前输入重新生成" : "生成主题综合档案"}
         </button>
         {processing ? <p className="topic-processing-note" role="status">正在读取保存的记录、主张与人工结论，随后校验结构化引用…</p> : null}
       </div>}
 
       {latest?.status === "failed" ? (
-        <div className="topic-synthesis-warning"><CircleAlert size={16} /><span>最近一次生成失败：{latest.errorCode || "未知错误"}。已有成功档案仍被保留。</span></div>
+        <div className="topic-synthesis-warning"><CircleAlert size={16} /><span>最近一次生成失败：{latest.errorCode || "未知错误"}。原始记录与已有成功档案仍被保留。{latest.provider === "mock" ? "本地处理不产生外部模型费用。" : "KnowTrace 无法确认外部 AI 服务是否已收费或消耗额度；再次生成会发起新请求，可能再次产生费用或消耗额度。"}</span></div>
       ) : null}
 
       {displayed && payload ? (
@@ -417,7 +437,7 @@ export function TopicSynthesisPanel({
               <span className={`topic-decision is-${displayed.decision}`}>{displayed.decision === "accepted" ? "已接受" : displayed.decision === "rejected" ? "已驳回" : "待决定"}</span>
               {displayed.isStale ? <b><RotateCcw size={13} /> 输入已变化</b> : null}
             </div>
-            <small>{providerLabel(displayed.provider)} / {displayed.model} · {new Date(displayed.createdAt).toLocaleString("zh-CN")}</small>
+            <small>{providerLabel(displayed.provider)} · {new Date(displayed.createdAt).toLocaleString("zh-CN")}</small>
           </header>
           <p className="topic-overview">{payload.overview}</p>
           {payload.established_points.length ? (
@@ -444,7 +464,7 @@ export function TopicSynthesisPanel({
           ) : null}
         </article>
       ) : (
-        <div className="topic-synthesis-empty"><Sparkles size={20} /><div><strong>尚未生成主题综合档案</strong><p>可以先用本地规则验证流程；外部 AI 只会收到该主题的当前输入快照。</p></div></div>
+        <div className="topic-synthesis-empty"><Sparkles size={20} /><div><strong>尚未生成主题综合档案</strong><p>可以先用本地处理验证流程；选择 AI 生成时，外部 AI 只会收到该主题的当前输入快照。</p></div></div>
       )}
 
       {message ? <p className="form-error action-message">{message}</p> : null}
