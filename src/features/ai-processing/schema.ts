@@ -136,10 +136,10 @@ export function sensitiveRouteIssue(input: {
 }) {
   if (input.provider === "mock") return null;
   if (!input.sensitiveDataRoute) {
-    return "外部 AI 运行前必须明确目的地、信任边界并由用户确认。";
+    return "外部 AI 运行前必须明确目的地、敏感内容授权并由用户确认。";
   }
   if (input.sensitiveDataRoute.trust === "untrusted_relay") {
-    return "个人知识库默认按敏感内容处理，中转或不可信线路不得处理；请改用本地处理或等待可信线路。";
+    return "个人知识库默认按敏感内容处理，当前未确认敏感内容授权；请改用本地处理，或在 AI 配置中确认后再运行。";
   }
   if (input.sensitiveDataRoute.trust !== "trusted" || !input.sensitiveDataRoute.confirmed) {
     return "外部 AI 运行前必须确认本次发送目的地。";

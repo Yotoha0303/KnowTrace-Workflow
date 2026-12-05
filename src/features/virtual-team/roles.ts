@@ -165,7 +165,7 @@ export function evaluateSensitiveAIRoute(input: {
   if (input.trust === "untrusted_relay") {
     return {
       allowed: false,
-      reason: `个人知识库默认按敏感内容处理。${input.destinationLabel}被标记为中转或不可信线路，已阻断发送；请改用本地处理，或在 AI 配置中确认可信线路后再运行。`,
+      reason: `个人知识库默认按敏感内容处理。${input.destinationLabel}为第三方 API，当前未确认敏感内容授权，已阻断发送；请改用本地处理，或在 AI 配置中确认后再运行。`,
     } as const;
   }
   if (!input.confirmed) {

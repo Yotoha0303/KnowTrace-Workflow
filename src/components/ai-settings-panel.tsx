@@ -314,7 +314,7 @@ export function AISettingsPanel({
           </div>
           <div>
             <dt>AI 服务</dt>
-            <dd>{saved ? `${aiServiceLabel(settings)} · ${settings.externalTrust === "trusted" ? "可信线路" : "中转/不可信"}` : "尚未保存"}</dd>
+            <dd>{saved ? `${aiServiceLabel(settings)} · ${settings.externalTrust === "trusted" ? "已确认敏感内容授权" : "未确认敏感内容授权"}` : "尚未保存"}</dd>
           </div>
           <div>
             <dt>部署 / 配置模式</dt>
@@ -470,7 +470,7 @@ export function AISettingsPanel({
             />
             <span>
               <strong>自定义 API</strong>
-              <small>填写显示名称、协议、HTTPS 公网 Base URL、模型和 Key。默认按中转/不可信线路处理。</small>
+              <small>填写显示名称、协议、HTTPS 公网 Base URL、模型和 Key。API 提供者为第三方，请妥善使用。</small>
             </span>
           </label>
             </>
@@ -695,7 +695,7 @@ export function AISettingsPanel({
             </label>
             <p className="ai-settings-note">
               当前没有独立的自定义 API 连接测试；保存后将在首次 AI
-              动作时验证。自定义线路默认是中转/不可信，敏感个人知识仍会被阻断；只有你明确改成可信线路后，每次运行仍需确认目的地。
+              动作时验证。API 提供者为第三方，请妥善使用；敏感个人知识默认不会发送，只有你明确确认敏感内容授权后，每次运行仍需确认目的地。
             </p>
           </div>
         ) : null}
@@ -720,7 +720,7 @@ export function AISettingsPanel({
       <section className="ai-settings-card">
         <h2>敏感路由边界</h2>
         <p className="ai-settings-note">
-          个人知识库默认按敏感内容处理，保存时不会自动外发。本地处理不发送记录；外部 AI 每次运行前都会显示目的地并要求确认。
+          个人知识库默认按敏感内容处理，保存时不会自动外发。API 提供者为第三方，请妥善使用；本地处理不发送记录，外部 AI 每次运行前都会显示目的地并要求确认。
         </p>
         <div className="ai-settings-options">
           <label>
@@ -731,8 +731,8 @@ export function AISettingsPanel({
               type="radio"
             />
             <span>
-              <strong>中转或不可信线路（默认）</strong>
-              <small>阻断个人知识库内容外发，只能本地处理或等待可信线路。CC-Switch 当前供应商可能变化，未确认前按此处理。</small>
+              <strong>未确认敏感内容授权（默认）</strong>
+              <small>不向第三方 API 发送个人知识库内容，只能本地处理。CC-Switch 当前供应商可能变化，未确认前按此处理。</small>
             </span>
           </label>
           <label>
@@ -743,8 +743,8 @@ export function AISettingsPanel({
               type="radio"
             />
             <span>
-              <strong>可信线路</strong>
-              <small>仅当你确认当前服务与路由可信时选择；每次外部 AI 运行前仍需确认目的地。</small>
+              <strong>已确认敏感内容授权</strong>
+              <small>仅当你确认可以向当前第三方 API 发送个人知识库内容时选择；每次外部 AI 运行前仍需确认目的地。</small>
             </span>
           </label>
         </div>
@@ -759,7 +759,7 @@ export function AISettingsPanel({
           </div>
           <div>
             <dt>敏感路由</dt>
-            <dd>中转或不可信线路会被阻断；可信线路也必须在每次运行前确认目的地。</dd>
+            <dd>未确认敏感内容授权时不会发送；已确认时也必须在每次运行前确认目的地。</dd>
           </div>
           <div>
             <dt>AI 整理</dt>

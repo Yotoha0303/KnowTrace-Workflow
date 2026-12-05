@@ -208,7 +208,7 @@ describe("sensitive route gate", () => {
       />,
     );
     fireEvent.change(screen.getByLabelText("处理方式"), { target: { value: "ai" } });
-    expect(screen.getByText(/中转或不可信线路，已阻断发送/)).toBeTruthy();
+    expect(screen.getByText(/API 提供者为第三方，请妥善使用/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /正在确认 AI 服务可用性|整理这条记录/ })).toHaveProperty(
       "disabled",
       true,

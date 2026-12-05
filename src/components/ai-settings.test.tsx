@@ -141,7 +141,7 @@ describe("custom API and deployment modes", () => {
       JSON.stringify({ provider: "deepseek", deepSeekModel: "fixture" }),
     );
     expect(legacy?.configurationMode).toBe("cloud");
-    expect(legacy?.customDisplayName).toContain("不可信中转");
+    expect(legacy?.customDisplayName).toBe("BG bot Luna");
     expect(legacy?.customProtocol).toBe("anthropic_messages");
     expect(legacy?.customBaseURL).toBe("https://bansos.gratis/v1");
     expect(legacy?.customModel).toBe("claude-fable-5.2");
@@ -196,7 +196,7 @@ describe("custom API and deployment modes", () => {
     expect(screen.getByLabelText("自定义 API Base URL")).toBeTruthy();
     expect(screen.getByLabelText("自定义 API 模型")).toBeTruthy();
     expect(screen.getByLabelText("自定义 API Key")).toBeTruthy();
-    expect(screen.getByText(/默认按中转\/不可信线路处理/)).toBeTruthy();
+    expect(screen.getAllByText(/API 提供者为第三方，请妥善使用/).length).toBeGreaterThan(0);
   });
 
   it("allows local deployments to switch between local and cloud views", () => {

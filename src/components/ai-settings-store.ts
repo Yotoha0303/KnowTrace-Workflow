@@ -62,7 +62,7 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   ccSwitchToken: "",
   deepSeekKey: "",
   deepSeekModel: "",
-  customDisplayName: "BG bot Luna（不可信中转）",
+  customDisplayName: "BG bot Luna",
   customProtocol: "anthropic_messages",
   customBaseURL: "https://bansos.gratis/v1",
   customModel: "claude-fable-5.2",
