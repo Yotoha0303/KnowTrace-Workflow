@@ -290,7 +290,7 @@ else {
 }
 
 # ---------------------------------------------------------------- 零字节文件
-$zeroByteFiles = Get-ZeroByteFiles
+$zeroByteFiles = @(Get-ZeroByteFiles)
 Write-Output ("`n-- 零字节文件: {0} 个（排除 .gitkeep）--" -f $zeroByteFiles.Count)
 foreach ($zeroByteFile in $zeroByteFiles) {
     Write-Output ("FAIL {0} (零字节文件)" -f $zeroByteFile)
