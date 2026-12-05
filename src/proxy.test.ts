@@ -103,6 +103,19 @@ describe("authentication proxy", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each(["/manifest.webmanifest", "/robots.txt", "/sitemap.xml"])(
+    "allows public metadata route %s without calling the auth service",
+    async (path) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+
+      const response = await proxy(new NextRequest(`http://localhost${path}`));
+
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("allows the registration page only when upstream registration is enabled", async () => {
     const enabled = await proxy(new NextRequest("http://localhost/register"));
     expect(enabled.headers.get("x-middleware-next")).toBe("1");

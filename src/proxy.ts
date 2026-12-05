@@ -22,7 +22,10 @@ const PUBLIC_PATHS = (pathname: string) =>
   pathname.startsWith("/api/health") ||
   pathname === "/api/metrics" ||
   pathname === "/api/billing/paddle/webhook" ||
-  pathname === "/favicon.ico";
+  pathname === "/favicon.ico" ||
+  pathname === "/manifest.webmanifest" ||
+  pathname === "/robots.txt" ||
+  pathname === "/sitemap.xml";
 
 function loginRedirect(request: NextRequest) {
   const url = new URL("/login", request.url);
