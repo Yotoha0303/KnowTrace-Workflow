@@ -113,7 +113,7 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
       <p>使用邮箱登录；已有用户名账号也可直接登录。</p>
       <label htmlFor="login-identifier">
         邮箱或用户名
-        <input aria-describedby="login-identifier-help" autoComplete="username" id="login-identifier" autoFocus inputMode="email" maxLength={255} name="identifier" onChange={(event) => setIdentifier(event.target.value)} placeholder="you@example.com" required value={identifier} />
+        <input aria-describedby="login-identifier-help" aria-label="邮箱或用户名" autoComplete="username" id="login-identifier" autoFocus inputMode="email" maxLength={255} name="identifier" onChange={(event) => setIdentifier(event.target.value)} placeholder="you@example.com" required value={identifier} />
         <small id="login-identifier-help">老账号可填写原用户名。</small>
       </label>
       <label htmlFor="login-password">
