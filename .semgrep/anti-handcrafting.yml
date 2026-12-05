@@ -1,0 +1,29 @@
+rules:
+  - id: forbid-pillow-video-handcrafting
+    languages: [python]
+    severity: ERROR
+    message: >-
+      [ANTI-HANDCRAFTING] Direct Pillow ImageDraw usage detected.
+      Do not handcraft pixel layouts for graphics or videos.
+      Use a declarative framework such as Remotion, Playwright HTML/CSS, or Typst.
+    pattern-either:
+      - pattern: from PIL import ImageDraw
+      - pattern: import PIL.ImageDraw
+      - pattern: PIL.ImageDraw.Draw(...)
+
+  - id: forbid-silent-audio-fallback
+    languages: [python, bash, typescript, javascript]
+    severity: ERROR
+    message: >-
+      [ZERO-SILENT-FALLBACK] FFmpeg silent-audio generation detected.
+      Do not substitute silence for a missing audio result; use a real audio
+      source or fail fast.
+    pattern-regex: "anullsrc"
+
+  - id: forbid-complex-ffmpeg-python-glue
+    languages: [python]
+    severity: WARNING
+    message: >-
+      [GLUE-CODE] Raw FFmpeg filter_complex usage detected in Python.
+      Prefer a declarative video-as-code engine over imperative filter strings.
+    pattern-regex: "filter_complex"

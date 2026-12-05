@@ -61,3 +61,8 @@ production-assets/
 # （那些 `.cjs` 用 require 风格导入），把一条本来干净的本地门变成红的。
 # 属工具产物，不入库。
 .ua/
+
+# Self-host deployment state and generated configuration
+.env.self-host
+.self-host/
+dist/offline-images/

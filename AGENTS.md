@@ -73,3 +73,13 @@ pnpm test:e2e
 docker compose -f compose.lite.yaml config
 bash deploy/lite/run-lite.sh
 ```
+
+
+---
+
+## 3. Anti-Handcrafting 与自托管治理
+
+1. **Off-the-shelf first**：媒体生成、文档、PDF 与抓取优先使用成熟的声明式工具，不手写像素布局或拼接复杂媒体滤镜。
+2. **Zero silent fallback**：工具、运行时或真实素材缺失时快速失败并返回非零退出码，不生成静默音频、占位资产或伪造成功结果。
+3. **治理检查**：`make lint-governance` 使用 `.semgrep/anti-handcrafting.yml`；缺少 Semgrep 时明确失败，不静默跳过。
+4. **自托管入口**：轻量自托管使用 `compose.lite.yaml` 与 `scripts/self-host.sh`，操作说明见 `docs/30-self-hosting-and-upgrade.md`。管理员凭据只从部署环境注入，不恢复默认账号密码。

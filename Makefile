@@ -1,6 +1,6 @@
 POWERSHELL ?= powershell
 
-.PHONY: help init up start down stop restart ps logs auth-logs test auth-test check build backup deploy
+.PHONY: help init up start down stop restart ps logs auth-logs test auth-test check build backup deploy lint-governance self-host-test
 
 help:
 	@echo KnowTrace-Workflow commands:
@@ -13,6 +13,8 @@ help:
 	@echo   make check      Run frontend (Next.js) and Go backend quality gates
 	@echo   make backup     Back up KnowTrace-Workflow PostgreSQL and go-user-system PostgreSQL
 	@echo   make deploy     Rebuild and redeploy the app on the VPS, then assert the running revision matches HEAD
+	@echo   make lint-governance  Run Semgrep anti-handcrafting governance rules
+	@echo   make self-host-test   Run mocked self-host backup/rollback/export checks
 
 init:
 	$(POWERSHELL) -NoProfile -ExecutionPolicy Bypass -File scripts/init-env.ps1
@@ -59,3 +61,10 @@ backup:
 # 指标端点会失效、版本核对会失去判据，而部署看起来仍然是成功的。
 deploy:
 	sudo bash scripts/linux/deploy-observability.sh --build-app
+
+lint-governance:
+	@command -v semgrep >/dev/null 2>&1 || { echo "semgrep is required for lint-governance" >&2; exit 1; }
+	semgrep --config .semgrep/anti-handcrafting.yml --error --exclude backups --exclude node_modules --exclude .next .
+
+self-host-test:
+	bash scripts/test-self-host.sh
