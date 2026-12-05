@@ -93,6 +93,34 @@ function Get-RepositoryScripts {
     return $sorted
 }
 
+function Get-ZeroByteFiles {
+    # 收集仓库工作区内的零字节文件（跳过 .gitkeep 占位符），沿用同一套排除目录逻辑。
+    $results = New-Object System.Collections.Generic.List[string]
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($RepositoryRoot)
+
+    while ($stack.Count -gt 0) {
+        $current = $stack.Pop()
+        $items = Get-ChildItem -LiteralPath $current -Force -ErrorAction SilentlyContinue
+        foreach ($item in $items) {
+            if ($item.PSIsContainer) {
+                if (-not (Test-ExcludedPath -FullName $item.FullName)) {
+                    $stack.Push($item.FullName)
+                }
+            }
+            elseif (-not (Test-ExcludedPath -FullName $item.FullName)) {
+                if ($item.Length -eq 0 -and $item.Name -ne ".gitkeep") {
+                    $results.Add($item.FullName)
+                }
+            }
+        }
+    }
+
+    $sorted = @($results)
+    [Array]::Sort($sorted)
+    return $sorted
+}
+
 function Invoke-NativeCheck {
     # 为什么要包一层：本脚本是 `$ErrorActionPreference = "Stop"`，而 PowerShell 会把
     # **原生命令的 stderr** 包装成 ErrorRecord；一旦它进了 `2>&1` 管道，就会被当成
@@ -259,6 +287,14 @@ else {
         }
         $checked += 1
     }
+}
+
+# ---------------------------------------------------------------- 零字节文件
+$zeroByteFiles = Get-ZeroByteFiles
+Write-Output ("`n-- 零字节文件: {0} 个（排除 .gitkeep）--" -f $zeroByteFiles.Count)
+foreach ($zeroByteFile in $zeroByteFiles) {
+    Write-Output ("FAIL {0} (零字节文件)" -f $zeroByteFile)
+    $failures.Add($zeroByteFile)
 }
 
 # ---------------------------------------------------------------- 汇总
