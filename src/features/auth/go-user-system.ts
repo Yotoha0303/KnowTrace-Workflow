@@ -225,7 +225,7 @@ export function loginWithGoUserSystem(
 }
 
 export function registerWithGoUserSystem(input: {
-  username: string;
+  username?: string;
   email: string;
   password: string;
 }): Promise<GoAuthResult<RegisterResult>> {

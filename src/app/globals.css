@@ -1688,3 +1688,61 @@ input, select, textarea, button { max-width: 100%; }
   .account-summary-email { grid-column: 1 / -1; }
   .account-form .button { justify-self: stretch; width: 100%; min-height: 44px; }
 }
+
+/* Minimum-friction authentication shell */
+.auth-page { min-height: 100dvh; padding: 0; place-items: stretch; }
+.auth-shell { width: 100%; min-width: 0; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); background: var(--surface); }
+.auth-story {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(28px, 5vh, 52px);
+  padding: clamp(40px, 5vw, 72px);
+  color: var(--ink);
+  background:
+    linear-gradient(rgb(40 96 71 / 7%) 1px, transparent 1px) 0 0 / 100% 32px,
+    var(--paper);
+  border-right: 1px solid var(--sidebar-line);
+}
+.auth-brand, .auth-mobile-brand { display: flex; align-items: center; gap: 12px; }
+.auth-brand .brand-mark, .auth-mobile-brand .brand-mark { width: 42px; height: 42px; }
+.auth-brand strong, .auth-brand small, .auth-mobile-brand strong, .auth-mobile-brand small { display: block; }
+.auth-brand strong, .auth-mobile-brand strong { font-size: 18px; line-height: 1.2; }
+.auth-brand small, .auth-mobile-brand small { margin-top: 3px; color: var(--muted); font-size: 12px; }
+.auth-story-copy { max-width: 640px; }
+.auth-story-copy h2 { max-width: 620px; margin: 0; color: var(--ink); font-size: clamp(34px, 4vw, 52px); line-height: 1.12; letter-spacing: -.035em; }
+.auth-story-copy > p:last-child { max-width: 540px; margin: 18px 0 0; color: var(--text-2); font-size: 16px; line-height: 1.75; }
+.auth-trace { max-width: 680px; display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr); align-items: center; }
+.auth-trace-card { min-width: 0; min-height: 112px; display: grid; align-content: center; gap: 12px; padding: 18px; color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); }
+.auth-trace-card svg { color: var(--accent); }
+.auth-trace-card strong, .auth-trace-card small { display: block; }
+.auth-trace-card strong { font-size: 16px; }
+.auth-trace-card small { margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.auth-trace-card.is-judgment { background: var(--light); border-color: var(--accent); }
+.auth-trace-line { height: 2px; background: var(--accent); }
+.auth-story-points { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 0; padding: 0; color: var(--text-2); font-size: 14px; font-weight: 650; list-style: none; }
+.auth-story-points li { display: inline-flex; align-items: center; gap: 6px; }
+.auth-story-points li::before { width: 7px; height: 7px; content: ""; background: var(--accent); border-radius: 50%; }
+.auth-story-points li:last-child::before { display: none; }
+.auth-panel { min-width: 0; display: grid; place-items: center; padding: clamp(28px, 5vw, 64px); background: var(--surface); }
+.auth-mobile-brand { display: none; }
+.auth-card { width: min(430px, 100%); min-height: 560px; align-content: center; padding: 0; background: transparent; border: 0; border-radius: 0; }
+.auth-card h1 { margin: 0; color: var(--ink); font-size: clamp(32px, 4vw, 40px); line-height: 1.15; letter-spacing: -.03em; }
+.auth-card > p:not(.eyebrow) { color: var(--text-2); font-size: 15px; line-height: 1.7; }
+.auth-card > label { color: var(--ink); font-size: 14px; }
+.auth-card > label > input, .auth-card .input-with-icon { min-height: 48px; border-color: var(--border-strong); }
+.auth-card > label > input:focus, .auth-card .input-with-icon:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(147 64 20 / 22%); }
+.auth-card .button { min-height: 48px; }
+.auth-card .login-message { min-height: 24px; }
+.auth-card .form-error { color: var(--neg) !important; font-weight: 700; }
+@media (max-width: 860px) {
+  .auth-shell { grid-template-columns: minmax(0, 1fr); }
+  .auth-story { display: none; }
+  .auth-panel { align-content: start; place-items: stretch center; padding: max(24px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom)); }
+  .auth-mobile-brand { width: min(430px, 100%); display: flex; margin: 0 auto 36px; }
+  .auth-card { min-height: 0; margin: 0 auto; }
+}
+@media (max-width: 640px) {
+  .auth-card { padding: 0; }
+}
