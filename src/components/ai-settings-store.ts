@@ -62,10 +62,10 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   ccSwitchToken: "",
   deepSeekKey: "",
   deepSeekModel: "",
-  customDisplayName: "",
-  customProtocol: "openai_chat_completions",
-  customBaseURL: "",
-  customModel: "",
+  customDisplayName: "BG bot Luna（不可信中转）",
+  customProtocol: "anthropic_messages",
+  customBaseURL: "https://bansos.gratis/v1",
+  customModel: "claude-fable-5.2",
   customKey: "",
 };
 
@@ -142,14 +142,14 @@ export function parseAISettings(raw: string | null): AISettings | null {
       ccSwitchToken: stringValue(value.ccSwitchToken),
       deepSeekKey: stringValue(value.deepSeekKey),
       deepSeekModel: stringValue(value.deepSeekModel),
-      customDisplayName: stringValue(value.customDisplayName),
+      customDisplayName: stringValue(value.customDisplayName, DEFAULT_AI_SETTINGS.customDisplayName),
       customProtocol: CUSTOM_AI_PROTOCOLS.includes(
         value.customProtocol as CustomAIProtocol,
       )
         ? (value.customProtocol as CustomAIProtocol)
-        : "openai_chat_completions",
-      customBaseURL: stringValue(value.customBaseURL),
-      customModel: stringValue(value.customModel),
+        : DEFAULT_AI_SETTINGS.customProtocol,
+      customBaseURL: stringValue(value.customBaseURL, DEFAULT_AI_SETTINGS.customBaseURL),
+      customModel: stringValue(value.customModel, DEFAULT_AI_SETTINGS.customModel),
       customKey: stringValue(value.customKey),
     };
   } catch {

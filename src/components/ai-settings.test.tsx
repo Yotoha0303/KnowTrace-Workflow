@@ -141,7 +141,10 @@ describe("custom API and deployment modes", () => {
       JSON.stringify({ provider: "deepseek", deepSeekModel: "fixture" }),
     );
     expect(legacy?.configurationMode).toBe("cloud");
-    expect(legacy?.customProtocol).toBe("openai_chat_completions");
+    expect(legacy?.customDisplayName).toContain("不可信中转");
+    expect(legacy?.customProtocol).toBe("anthropic_messages");
+    expect(legacy?.customBaseURL).toBe("https://bansos.gratis/v1");
+    expect(legacy?.customModel).toBe("claude-fable-5.2");
     expect(legacy?.customKey).toBe("");
 
     const custom = {
