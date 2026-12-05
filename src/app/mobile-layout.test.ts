@@ -14,6 +14,16 @@ describe("mobile layout contract", () => {
     expect(layout).not.toContain("userScalable");
   });
 
+  it("keeps the mobile header and menu button fixed to the viewport", () => {
+    expect(css).toContain("height: calc(66px + env(safe-area-inset-top));");
+    expect(css).toContain(".main-content { padding-top: calc(66px + env(safe-area-inset-top)); }");
+    expect(css).toContain("top: calc(11px + env(safe-area-inset-top));");
+    expect(css).toContain("left: calc(14px + env(safe-area-inset-left));");
+    expect(css).toContain("padding: calc(72px + env(safe-area-inset-top))");
+    expect(css).toContain("overscroll-behavior: contain;");
+    expect(css).toContain("html.mobile-nav-open, html.mobile-nav-open body { overflow: hidden;");
+  });
+
   it("lets the record detail grid and cards shrink to the viewport", () => {
     expect(css).toContain(".detail-grid { grid-template-columns: minmax(0, 1fr); }");
     expect(css).toContain(".detail-grid > * { min-width: 0; max-width: 100%; }");

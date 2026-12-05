@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Archive, ArrowLeftRight, Bot, ChevronDown, ContactRound, CreditCard, Inbox, Layers, Menu, Scale, Search, Settings2, UserRound } from "lucide-react";
+import { Archive, ArrowLeftRight, Bot, ChevronDown, ContactRound, CreditCard, Inbox, Layers, Menu, Scale, Search, Settings2, UserRound, X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LogoutButton } from "@/components/logout-button";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
@@ -20,8 +20,15 @@ export function MobileNavDrawer({
   workspaces,
   user,
 }: MobileNavDrawerProps) {
-  const drawerRef = useRef<HTMLDetailsElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const summaryRef = useRef<HTMLElement>(null);
   const pathname = usePathname();
+  const [lastPathname, setLastPathname] = useState(pathname);
+
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
+    setIsOpen(false);
+  }
   const isActive = (path: string) =>
     path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
   const linkProps = (path: string) => ({
@@ -31,15 +38,59 @@ export function MobileNavDrawer({
   });
 
   function closeDrawer() {
-    if (drawerRef.current) drawerRef.current.open = false;
+    setIsOpen(false);
   }
 
+  const closeDrawerAndRestoreFocus = useCallback(() => {
+    setIsOpen(false);
+    summaryRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const root = document.documentElement;
+    root.classList.add("mobile-nav-open");
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") closeDrawerAndRestoreFocus();
+    }
+
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      root.classList.remove("mobile-nav-open");
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [closeDrawerAndRestoreFocus, isOpen]);
+
   return (
-    <details className="mobile-nav-drawer" ref={drawerRef}>
-      <summary aria-label="打开主要导航" title="菜单">
-        <Menu size={21} />
+    <details
+      className="mobile-nav-drawer"
+      open={isOpen}
+    >
+      <summary
+        aria-controls="mobile-nav-panel"
+        aria-expanded={isOpen}
+        aria-label={isOpen ? "关闭主要导航" : "打开主要导航"}
+        onClick={(event) => {
+          event.preventDefault();
+          setIsOpen((value) => !value);
+        }}
+        ref={summaryRef}
+        title={isOpen ? "关闭菜单" : "菜单"}
+      >
+        {isOpen ? <X aria-hidden="true" size={21} /> : <Menu aria-hidden="true" size={21} />}
       </summary>
-      <div className="mobile-nav-panel">
+      {isOpen ? (
+        <button
+          aria-label="关闭主要导航"
+          className="mobile-nav-scrim"
+          onClick={closeDrawerAndRestoreFocus}
+          type="button"
+        />
+      ) : null}
+      <div className="mobile-nav-panel" id="mobile-nav-panel">
+        <div className="mobile-nav-panel-scroll">
         <WorkspaceSwitcher
           currentWorkspaceId={currentWorkspaceId}
           variant="mobile"
@@ -92,6 +143,7 @@ export function MobileNavDrawer({
             <LogoutButton />
           </div>
         ) : null}
+        </div>
       </div>
     </details>
   );
