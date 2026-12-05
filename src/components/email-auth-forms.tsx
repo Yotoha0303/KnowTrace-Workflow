@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { KeyRound, LoaderCircle, MailCheck } from "lucide-react";
 
-import { BrandMark } from "@/components/brand-mark";
 import { PasswordInput } from "@/components/password-input";
 
 async function postJSON(path: string, body: unknown) {
@@ -56,8 +55,7 @@ export function VerifyEmailForm() {
   }, [token]);
 
   return (
-    <section className="login-card">
-      <BrandMark />
+    <section className="login-card auth-card">
       <h1>{state === "success" ? "邮箱验证成功" : state === "error" ? "此链接无法使用" : "验证你的邮箱"}</h1>
       <p aria-live="polite" className={state === "error" ? "form-error" : "login-message"}>{message}</p>
       {state === "sent" ? <p>没收到时请检查垃圾邮件箱。未验证邮箱不能用于找回密码。</p> : null}
@@ -94,8 +92,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form className="login-card" onSubmit={submit}>
-      <BrandMark />
+    <form className="login-card auth-card" onSubmit={submit}>
       <h1>找回密码</h1>
       <p>输入已验证的注册邮箱，我们会发送重置链接。</p>
       <label>
@@ -139,8 +136,7 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form className="login-card" onSubmit={submit}>
-      <BrandMark />
+    <form className="login-card auth-card" onSubmit={submit}>
       <h1>设置新密码</h1>
       <p>保存后，其他设备需要重新登录。</p>
       <label>

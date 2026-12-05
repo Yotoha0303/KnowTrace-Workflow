@@ -1,6 +1,5 @@
 "use client";
 
-import { BrandMark } from "@/components/brand-mark";
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -29,6 +28,7 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
           : "正在检查已有会话……",
   );
   const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
   /**
    * 被限流时的剩余秒数。null = 没被锁。
    *
@@ -78,6 +78,7 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
     event.preventDefault();
     if (!identifier.trim() || !password) return;
     setSubmitting(true);
+    setFailed(false);
     setMessage("正在验证账号……");
     try {
       const response = await fetch("/api/v1/auth/login", {
@@ -89,6 +90,7 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
         | { error?: { message?: string; retryAfterSeconds?: number } }
         | null;
       if (!response.ok) {
+        setFailed(true);
         setMessage(payload?.error?.message || "邮箱/用户名或密码不正确，请检查后重试。");
         // 结构化地拿剩余秒数（不解析文案），用于倒计时
         setRetryAfter(payload?.error?.retryAfterSeconds ?? null);
@@ -98,6 +100,7 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
       router.replace(destination);
       router.refresh();
     } catch {
+      setFailed(true);
       setMessage("无法连接登录服务，请稍后重试。");
     } finally {
       setSubmitting(false);
@@ -105,20 +108,19 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
   }
 
   return (
-    <form className="login-card" onSubmit={submit}>
-      <BrandMark />
+    <form className="login-card auth-card" onSubmit={submit}>
       <h1>登录 KnowTrace</h1>
       <p>使用邮箱登录；已有用户名账号也可直接登录。</p>
-      <label>
+      <label htmlFor="login-identifier">
         邮箱或用户名
-        <input autoComplete="username" autoFocus inputMode="email" maxLength={255} name="identifier" onChange={(event) => setIdentifier(event.target.value)} placeholder="you@example.com" required value={identifier} />
-        <small>老账号可填写原用户名。</small>
+        <input aria-describedby="login-identifier-help" autoComplete="username" id="login-identifier" autoFocus inputMode="email" maxLength={255} name="identifier" onChange={(event) => setIdentifier(event.target.value)} placeholder="you@example.com" required value={identifier} />
+        <small id="login-identifier-help">老账号可填写原用户名。</small>
       </label>
-      <label>
+      <label htmlFor="login-password">
         <span className="auth-label-row">密码 <Link href="/forgot-password">忘记密码？</Link></span>
         <span className="input-with-icon">
           <KeyRound size={16} />
-          <PasswordInput autoComplete="current-password" label="密码" maxLength={72} onChange={(event) => setPassword(event.target.value)} required value={password} />
+          <PasswordInput autoComplete="current-password" id="login-password" label="密码" maxLength={72} onChange={(event) => setPassword(event.target.value)} required value={password} />
         </span>
       </label>
       <button
@@ -130,7 +132,7 @@ export function LoginForm({ registrationEnabled }: { registrationEnabled: boolea
         {submitting ? <LoaderCircle className="spin" size={16} /> : <LogIn size={16} />}
         {retryAfter !== null ? `请在 ${retryAfter} 秒后重试` : submitting ? "正在登录…" : "登录"}
       </button>
-      <p aria-live="polite" className="login-message">{message}</p>
+      <p aria-live="polite" className={`login-message ${failed ? "form-error" : ""}`}>{message}</p>
       {registrationEnabled ? (
         <Link className="auth-switch-link" href="/register">没有账号？创建账号</Link>
       ) : null}

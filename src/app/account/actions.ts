@@ -34,19 +34,8 @@ function passwordSchema(label: string) {
 const emailSchema = z.string().trim().toLowerCase().email("请输入有效邮箱。").max(254, "邮箱最多 254 个字符。");
 const registrationSchema = z.object({
   email: emailSchema,
-  username: z.string().trim().min(3, "用户名至少需要 3 个字符。").max(64, "用户名最多 64 个字符。"),
   password: passwordSchema("密码"),
-  passwordConfirm: z.string(),
-}).superRefine((value, context) => {
-  if (value.password !== value.passwordConfirm) {
-    context.addIssue({
-      code: "custom",
-      message: "两次输入的密码不一致。",
-      path: ["passwordConfirm"],
-    });
-  }
 });
-
 const emailUpdateSchema = z.object({
   email: emailSchema,
   currentPassword: z.string().min(1, "当前密码为必填项。"),
@@ -120,12 +109,11 @@ export async function registerAccountAction(
     return upstreamFailure("当前部署未开放注册，请联系管理员创建账号。");
   }
   const parsed = registrationSchema.safeParse(
-    formDataFields(formData, ["email", "username", "password", "passwordConfirm"]),
+    formDataFields(formData, ["email", "password"]),
   );
   if (!parsed.success) return validationFailure(parsed.error);
 
   const result = await registerWithGoUserSystem({
-    username: parsed.data.username,
     email: parsed.data.email,
     password: parsed.data.password,
   });

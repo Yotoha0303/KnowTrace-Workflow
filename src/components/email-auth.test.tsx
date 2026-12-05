@@ -19,13 +19,21 @@ describe("email-first authentication UI", () => {
     expect(screen.getByLabelText(/邮箱或用户名/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "忘记密码？" }).getAttribute("href")).toBe("/forgot-password");
     expect(screen.getByText(/已有用户名账号也可直接登录/)).toBeTruthy();
+    expect((screen.getByLabelText(/邮箱或用户名/) as HTMLInputElement).autocomplete).toBe("username");
+    expect((screen.getByLabelText(/^密码/) as HTMLInputElement).autocomplete).toBe("current-password");
   });
 
-  it("requires email first during registration", () => {
-    render(<RegisterForm />);
+  it("registers with only email and password", () => {
+    const { container } = render(<RegisterForm />);
     const email = screen.getByLabelText(/邮箱/) as HTMLInputElement;
+    const password = screen.getByLabelText(/^密码/) as HTMLInputElement;
     expect(email.required).toBe(true);
     expect(email.type).toBe("email");
+    expect(email.autocomplete).toBe("email");
+    expect(password.autocomplete).toBe("new-password");
+    expect(container.querySelector('input[name="username"]')).toBeNull();
+    expect(container.querySelector('input[name="passwordConfirm"]')).toBeNull();
+    expect(screen.getByText(/用户名会根据邮箱自动生成/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /创建账号并发送验证邮件/ })).toBeTruthy();
   });
 
