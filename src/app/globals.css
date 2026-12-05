@@ -949,7 +949,10 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
   .sidebar { padding-block: 18px 14px; }
   .brand { margin-bottom: 16px; }
   .brand small { display: none; }
-  .nav-list a { padding-block: 7px; }
+  .workspace-switcher { margin-bottom: 10px; padding: 10px; }
+  .workspace-switcher select { min-height: 36px; }
+  .workspace-switcher-meta button { min-height: 28px; }
+  .nav-list a, .advanced-nav > summary { min-height: 34px; padding-block: 6px; }
   .sidebar-section { margin-top: 14px; padding-top: 11px; }
   .sidebar-note { padding-block: 7px; }
 }

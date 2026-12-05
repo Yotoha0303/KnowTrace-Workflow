@@ -34,11 +34,12 @@ test("sidebar counts active records while category deletion protects all records
   await expect(categoryRow(usedName)).toBeVisible();
 
   await page.goto("/");
+  await page.getByText("补充信息（可选）", { exact: true }).click();
   await page.getByPlaceholder("标题可以稍后再补").fill(`分类删除保护 ${suffix}`);
   await page.getByPlaceholder(/输入关键词/).fill("这条记录用于验证有关联分类不能删除。");
   await page.locator(".category-picker summary").click();
   await page.getByRole("button", { name: usedName, exact: true }).click();
-  await page.getByRole("button", { name: /保存并整理/ }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/[0-9a-f-]+$/);
   const captureUrl = page.url();
   const title = `分类删除保护 ${suffix}`;

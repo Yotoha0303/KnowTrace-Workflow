@@ -17,32 +17,24 @@ test("capture → category dossier → unified search", async ({ page }) => {
   await page.getByLabel("创建分类").click();
   await expect(page.getByRole("link", { name: new RegExp(categoryName) })).toBeVisible();
 
+  await page.getByText("补充信息（可选）", { exact: true }).click();
   await page.getByPlaceholder("标题可以稍后再补").fill(title);
   await page.getByPlaceholder(/输入关键词/).fill(`${keyword}；把散碎输入整理为系统化知识。`);
-  await expect(page.getByLabel("发生时间")).not.toHaveValue("");
+  await expect(page.getByLabel("发生时间")).toHaveValue("");
   await page.getByLabel("描述对象").fill(subject);
   await page.getByLabel("发生时间").fill("2024-06-15T09:30");
   await page.locator(".category-picker summary").click();
   await page.getByRole("button", { name: categoryName }).click();
-  await page.getByRole("button", { name: /保存并整理/ }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/[0-9a-f-]+$/);
   await expect(page.getByLabel("描述对象")).toHaveValue(subject);
   await expect(page.getByLabel("发生时间")).toHaveValue("2024-06-15T09:30");
 
   await page.goto("/search");
   await expect(page.getByRole("heading", { name: "知识检索" })).toBeVisible();
-  const todayParts = new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone: "Asia/Shanghai",
-  }).formatToParts(new Date());
-  const todayValues = Object.fromEntries(todayParts.map((part) => [part.type, part.value]));
-  const today = `${todayValues.year}-${todayValues.month}-${todayValues.day}`;
-  await expect(page.getByLabel("发生时间开始日期")).toHaveValue(today);
-  await expect(page.getByLabel("发生时间结束日期")).toHaveValue(today);
-  await page.getByLabel("发生时间开始日期").fill("");
-  await page.getByLabel("发生时间结束日期").fill("");
+  await page.getByText("高级筛选", { exact: true }).click();
+  await expect(page.getByLabel("发生时间开始日期")).toHaveValue("");
+  await expect(page.getByLabel("发生时间结束日期")).toHaveValue("");
   await page.getByLabel("检索知识库").fill(subject);
   await page.getByLabel("知识分类").selectOption({ label: categoryName });
   await page.getByRole("button", { name: "检索" }).click();

@@ -38,91 +38,22 @@ test("capture → AI review → accepted knowledge structure", async ({ page }) 
   await page.getByLabel("创建分类").click();
   await expect(page.getByRole("link", { name: new RegExp(categoryName) })).toBeVisible();
 
+  await page.getByText("补充信息（可选）", { exact: true }).click();
   await page.getByPlaceholder("标题可以稍后再补").fill(title);
   await page
     .getByPlaceholder(/输入关键词/)
     .fill("软件；AI接入管理知识库；输入不确定性，输出结构化和系统化的内容");
   await page.locator(".category-picker summary").click();
   await page.getByRole("button", { name: categoryName }).click();
-  await page.getByRole("button", { name: /保存并整理/ }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(/\/captures\/[0-9a-f-]+$/);
-  await expect(page.getByRole("heading", { name: "AI 整理台" })).toBeVisible();
-  await page.evaluate(() => {
-    window.sessionStorage.setItem(
-      "knowtrace.ai-credentials.v1",
-      JSON.stringify({ openAIConnectionMode: "ccswitch" }),
-    );
-  });
-  await page.reload();
-  await page.waitForLoadState("networkidle");
-  await page.getByLabel("处理引擎").selectOption("openai");
-  await expect(page.getByLabel("OpenAI 连接方式")).toBeVisible();
-  await expect(page.getByLabel("OpenAI 连接方式")).toHaveValue(
-    "ccswitch_auto",
-  );
-  await expect(
-    page.getByLabel("OpenAI 连接方式").locator('option[value="ccswitch"]'),
-  ).toHaveCount(0);
-  // 2026-10-04 更正：本段原先断言手工的「测试当前供应商」按钮与门禁按钮
-  // 「先测试当前供应商，再开始 AI 整理」。自动检测落地后（KT-DEFER-002，
-  // 见 docs/changes/2026-10-01-体验三项修复.md），用户不再需要先手工测试，
-  // 于是改为「模型测试（可选）」+ 一行说明文字。此断言到 2026-10-04 才被 CI 发现过期——
-  // 因为在此之前 E2E **不在任何自动化门里**（KT-GAP-06）。
-  await expect(
-    page.getByRole("button", { name: "模型测试（可选）", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("自动检测到可用路由后即可直接整理"),
-  ).toBeVisible();
-  await expect(page.locator(".connection-check")).toContainText(
-    /等待检测|正在自动检测|未能连接|正在测试/,
-  );
-  await expect(page.getByLabel("CC-Switch 地址")).not.toBeVisible();
-  await page.getByText("高级设置（通常无需修改）").click();
-  await expect(page.getByLabel("CC-Switch 地址")).toHaveValue(
-    "http://host.docker.internal:15721/v1",
-  );
-  await expect(page.getByLabel("CC-Switch 代理令牌")).toBeVisible();
-  await expect(page.getByLabel("CC-Switch 模型路由名")).toHaveValue(
-    "claude-sonnet-4-5",
-  );
-  await page.screenshot({
-    fullPage: true,
-    path: "test-results/ai-connection-ui.png",
-  });
-  if (process.env.CC_SWITCH_E2E === "true") {
-    await page
-      .getByRole("button", { name: "测试当前供应商", exact: true })
-      .click();
-    await expect(
-      page.getByText("当前供应商可用于 AI 整理", { exact: true }),
-    ).toBeVisible({ timeout: 35_000 });
-    await expect(
-      page.getByRole("button", { name: /开始分析版本/ }),
-    ).toBeEnabled();
-  }
-  await page.getByLabel("OpenAI 连接方式").selectOption("api_key");
-  await page.getByLabel("OpenAI API Key").fill("sk-openai-session-test");
-  await page.getByLabel("仅在当前浏览器标签页记住凭据").check();
-  await page.reload();
-  await page.waitForLoadState("networkidle");
-  await page.getByLabel("处理引擎").selectOption("openai");
-  await expect(page.getByLabel("OpenAI 连接方式")).toHaveValue("api_key");
-  await expect(page.getByLabel("OpenAI API Key")).toHaveValue(
-    "sk-openai-session-test",
-  );
-  await page.getByLabel("仅在当前浏览器标签页记住凭据").uncheck();
-  await page.getByLabel("OpenAI 连接方式").selectOption("ccswitch_auto");
-  await page.getByText("高级设置（通常无需修改）").click();
-  await page.getByLabel("CC-Switch 地址").fill("https://example.com/v1");
-  await expect(
-    page.getByText(/CC-Switch 仅允许使用本机 HTTP\(S\) 地址/),
-  ).toBeVisible();
-  await page.getByLabel("处理引擎").selectOption("deepseek");
-  await expect(page.getByLabel("DeepSeek API Key")).toBeVisible();
-  await page.getByLabel("处理引擎").selectOption("mock");
-  await expect(page.getByText(/将分析已保存版本 v\d+/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "整理这条记录" })).toBeVisible();
+  await expect(page.getByLabel("处理方式")).toHaveValue("local");
+  await expect(page.getByText("数据去向：本地处理，不发送到外部 AI。费用/额度：不产生外部模型费用。")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "AI 配置", exact: true })).toHaveAttribute("href", "/ai-settings");
+  await expect(page.getByLabel("OpenAI API Key")).toHaveCount(0);
+  await expect(page.getByText(/将整理已保存版本 v\d+/)).toBeVisible();
 
   // 「原文」正文框的范围限定定位。
   // 为什么不能直接用「原文」这个 label：页面上还有「原文来源摘录（必填）…」——
@@ -135,7 +66,7 @@ test("capture → AI review → accepted knowledge structure", async ({ page }) 
   const savedContent = `${await contentField.inputValue()}\n补充一段需要先保存的内容。`;
   await contentField.fill(savedContent);
   await expect(page.getByText("有未保存修改，AI 暂时不会分析这些内容。")).toBeVisible();
-  await page.getByRole("button", { name: /先保存，再开始 AI 整理/ }).click();
+  await page.getByRole("button", { name: /先保存，再整理这条记录/ }).click();
   await expect(page.getByText(/检测到原始记录有未保存修改/)).toBeVisible();
   await expect(page.getByRole("button", { name: "保存修改" })).toBeFocused();
   await page.getByRole("button", { name: "保存修改" }).click();
@@ -143,13 +74,14 @@ test("capture → AI review → accepted knowledge structure", async ({ page }) 
   await expect(page.locator(".form-saved")).toHaveText("已保存版本 v2");
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("button", { name: /开始分析版本/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "整理这条记录", exact: true })).toBeEnabled();
 
-  await page.getByRole("button", { name: /开始分析版本/ }).click();
+  await page.getByRole("button", { name: "整理这条记录", exact: true }).click();
   await expect(page.getByText("等待你的决定")).toBeVisible();
   await expect(page.getByText("这是本地规则生成的演示建议，不包含事实核验。")).toBeVisible();
   await expect(page.locator(".review-options label")).toHaveCount(1);
   await expect(page.locator(".content-suggestion-list label")).toHaveCount(1);
+  await page.getByText("查看原文修改建议", { exact: true }).click();
   const comparison = page.locator(".content-comparison-block");
   await expect(comparison.getByRole("heading", { name: "AI 文本替换前后对比" })).toBeVisible();
   await expect(comparison.getByText("0 处替换")).toBeVisible();

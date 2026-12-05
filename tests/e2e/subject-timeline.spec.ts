@@ -5,11 +5,12 @@ async function createSubjectCapture(
   input: { title: string; subject: string; occurredAt: string; content: string },
 ) {
   await page.goto("/");
+  await page.getByText("补充信息（可选）", { exact: true }).click();
   await page.getByPlaceholder("标题可以稍后再补").fill(input.title);
   await page.getByLabel("描述对象").fill(input.subject);
   await page.getByLabel("发生时间").fill(input.occurredAt);
   await page.getByPlaceholder(/输入关键词/).fill(input.content);
-  await page.getByRole("button", { name: /保存并整理/ }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/[0-9a-f-]+$/);
   return page.url();
 }

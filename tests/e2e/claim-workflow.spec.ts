@@ -15,13 +15,15 @@ test("AI candidate claim → evidence review → ready for review", async ({ pag
   const statement = "每天复盘能够提高问题处理效率";
 
   await page.goto("/");
+  await page.getByText("补充信息（可选）", { exact: true }).click();
   await page.getByPlaceholder("标题可以稍后再补").fill(title);
   await page.getByPlaceholder(/输入关键词/).fill(`${statement}。`);
-  await page.getByRole("button", { name: /保存并整理/ }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(/\/captures\/[0-9a-f-]+$/);
-  await page.getByLabel("处理引擎").selectOption("mock");
-  await page.getByRole("button", { name: /开始分析版本/ }).click();
+  await expect(page.getByLabel("处理方式")).toHaveValue("local");
+  await page.getByRole("button", { name: "整理这条记录", exact: true }).click();
+  await page.getByText("形成可引用结论时再用：查看主张候选", { exact: true }).click();
 
   const candidate = page.locator(".claim-candidate-list label");
   await expect(candidate).toHaveCount(1);
@@ -30,6 +32,7 @@ test("AI candidate claim → evidence review → ready for review", async ({ pag
   await candidate.locator("input").check();
   await page.getByRole("button", { name: /接受当前选择/ }).click();
 
+  await page.getByText("形成可引用结论时再用：判断与证据", { exact: true }).click();
   const claimCard = page.locator(".claim-card");
   await expect(claimCard).toHaveCount(1);
   await expect(claimCard.getByRole("heading", { name: statement })).toBeVisible();
@@ -92,6 +95,7 @@ test("AI candidate claim → evidence review → ready for review", async ({ pag
   await expect(evidenceItem.getByText("选择证据图片")).toHaveCount(0);
   await expect(submitButton).toBeEnabled();
 
+  await page.getByText("形成可引用结论时再用：AI 可靠性审查", { exact: true }).click();
   await page.getByRole("button", { name: /^运行可靠性审查$/ }).click();
   const auditResult = page.locator(".claim-ai-audit-result");
   await expect(auditResult).toContainText("覆盖有限");
@@ -133,9 +137,9 @@ test("AI candidate claim → evidence review → ready for review", async ({ pag
   await page.screenshot({ fullPage: true, path: "test-results/claim-workflow.png" });
 
   await page.goto("/claims");
-  await expect(page.getByRole("heading", { name: "主张库" })).toBeVisible();
-  await page.getByLabel("搜索主张").fill("每天复盘");
-  await page.getByLabel("主张状态").selectOption("concluded");
+  await expect(page.getByRole("heading", { name: "可引用结论" })).toBeVisible();
+  await page.getByLabel("搜索可引用结论").fill("每天复盘");
+  await page.getByLabel("判断状态").selectOption("concluded");
   await page.getByRole("button", { name: "筛选" }).click();
   await expect(page).toHaveURL(/\/claims\?q=.*status=concluded/);
   const claimIndexCard = page.locator(".claim-index-card");
@@ -145,6 +149,7 @@ test("AI candidate claim → evidence review → ready for review", async ({ pag
   await page.screenshot({ fullPage: true, path: "test-results/claim-index.png" });
   await claimIndexCard.click();
   await expect(page).toHaveURL(/\/captures\/[0-9a-f-]+#claims$/);
+  await page.getByText("形成可引用结论时再用：判断与证据", { exact: true }).click();
 
   await claimCard.getByRole("button", { name: /重新调查/ }).click();
   await expect(claimCard.locator(".claim-status")).toContainText("调查中");
@@ -170,19 +175,22 @@ test("image evidence can be manually verified without a source URL", async ({ pa
   const statement = "每天复盘能够提高问题处理效率";
 
   await page.goto("/");
+  await page.getByText("补充信息（可选）", { exact: true }).click();
   await page.getByPlaceholder("标题可以稍后再补").fill(title);
   await page.getByPlaceholder(/输入关键词/).fill(`${statement}。`);
-  await page.getByRole("button", { name: /保存并整理/ }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(/\/captures\/[0-9a-f-]+$/);
-  await page.getByLabel("处理引擎").selectOption("mock");
-  await page.getByRole("button", { name: /开始分析版本/ }).click();
+  await expect(page.getByLabel("处理方式")).toHaveValue("local");
+  await page.getByRole("button", { name: "整理这条记录", exact: true }).click();
+  await page.getByText("形成可引用结论时再用：查看主张候选", { exact: true }).click();
 
   const candidate = page.locator(".claim-candidate-list label");
   await expect(candidate).toHaveCount(1);
   await candidate.locator("input").check();
   await page.getByRole("button", { name: /接受当前选择/ }).click();
 
+  await page.getByText("形成可引用结论时再用：判断与证据", { exact: true }).click();
   const claimCard = page.locator(".claim-card");
   await claimCard.getByRole("button", { name: /开始调查/ }).click();
   await claimCard.getByLabel(/来源标题/).fill("微信现场记录");
