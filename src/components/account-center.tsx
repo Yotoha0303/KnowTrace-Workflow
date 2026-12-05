@@ -5,6 +5,8 @@ import {
   BadgeCheck,
   KeyRound,
   LoaderCircle,
+  Mail,
+  MailCheck,
   Save,
   ShieldCheck,
   UserCog,
@@ -13,6 +15,8 @@ import {
 import {
   assignRolesAction,
   changePasswordAction,
+  resendEmailVerificationAction,
+  updateEmailAction,
   updateProfileAction,
   type AccountActionState,
 } from "@/app/account/actions";
@@ -58,6 +62,8 @@ export function AccountCenter({
     changePasswordAction,
     initialState,
   );
+  const [emailState, emailAction, emailPending] = useActionState(updateEmailAction, initialState);
+  const [resendState, resendAction, resendPending] = useActionState(resendEmailVerificationAction, initialState);
   const [rolesState, rolesAction, rolesPending] = useActionState(
     assignRolesAction,
     initialState,
@@ -70,9 +76,9 @@ export function AccountCenter({
     <div className="page-shell account-page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">go-user-system</p>
+          <p className="eyebrow">Account</p>
           <h1>账户中心</h1>
-          <p className="page-intro">账号、密码与权限由独立认证服务统一管理；KnowTrace-Workflow 只保存登录会话 Cookie。</p>
+          <p className="page-intro">管理登录邮箱、密码与权限。</p>
         </div>
         <span className="status-pill"><span />认证服务已接入</span>
       </header>
@@ -80,10 +86,13 @@ export function AccountCenter({
       {notice ? <p className="account-notice" role="status">{notice}</p> : null}
       {billingSection}
 
+      {!user.email ? <p className="account-warning" role="status">你的账号尚未绑定邮箱，忘记密码时将无法通过邮件找回。<a href="#login-email">添加邮箱</a></p> : null}
+      {user.email && !user.email_verified ? <p className="account-warning" role="status">登录邮箱尚未验证。验证完成前不能用该邮箱找回密码。<a href="#login-email">查看验证状态</a></p> : null}
       <section className="account-summary" aria-label="账户摘要">
-        <div>
-          <small>用户 ID</small>
-          <strong>#{user.id}</strong>
+        <div className="account-summary-email">
+          <small>登录邮箱</small>
+          <strong>{user.email ?? "未添加"}</strong>
+          <span className={`email-status-badge ${user.email_verified ? "is-verified" : ""}`}>{user.email ? user.email_verified ? "已验证" : "待验证" : "未添加"}</span>
         </div>
         <div>
           <small>用户名</small>
@@ -100,6 +109,42 @@ export function AccountCenter({
       </section>
 
       <AISettingsAccountLink deploymentMode={aiDeploymentMode} />
+
+
+      <section className="account-card account-email-card" id="login-email">
+        <div className="account-card-heading">
+          {user.email_verified ? <MailCheck size={20} /> : <Mail size={20} />}
+          <div>
+            <h2>登录邮箱</h2>
+            <p>{user.email ? user.email_verified ? "该邮箱可用于登录和找回密码。" : "验证邮件已发送。完成验证前，仍可使用原用户名登录；未验证邮箱不能找回密码。" : "添加并验证邮箱后，可用邮箱登录和找回密码。"}</p>
+          </div>
+          <span className={`email-status-badge ${user.email_verified ? "is-verified" : ""}`}>{user.email ? user.email_verified ? "已验证" : "待验证" : "未添加"}</span>
+        </div>
+        {user.email ? <p className="account-email-value">{user.email}</p> : null}
+        {user.email && !user.email_verified ? (
+          <form action={resendAction} className="account-form email-resend-form">
+            <ActionMessage state={resendState} />
+            <button aria-busy={resendPending} className="button button-primary" disabled={resendPending || !canUpdateProfile} type="submit">
+              {resendPending ? <LoaderCircle className="spin" size={16} /> : <Mail size={16} />}
+              {resendPending ? "正在发送…" : "重新发送验证邮件"}
+            </button>
+          </form>
+        ) : null}
+        <form action={emailAction} className="account-form email-update-form">
+          <label className="field">
+            <span>{user.email ? "新邮箱" : "邮箱"}</span>
+            <input autoComplete="email" defaultValue={user.email ?? ""} disabled={!canUpdateProfile} inputMode="email" maxLength={254} name="email" placeholder="you@example.com" required type="email" />
+            <small>{user.email ? "修改后新邮箱需要重新验证；验证完成前不能用新邮箱找回密码。" : "验证后可用于登录和找回密码。"}</small>
+            <FieldError errors={emailState.fieldErrors?.email} />
+          </label>
+          <PasswordField autoComplete="current-password" errors={emailState.fieldErrors?.currentPassword} help="必填，用于确认邮箱变更。" label="当前密码" name="currentPassword" />
+          <ActionMessage state={emailState} />
+          <button aria-busy={emailPending} className="button button-primary" disabled={emailPending || !canUpdateProfile} type="submit">
+            {emailPending ? <LoaderCircle className="spin" size={16} /> : <MailCheck size={16} />}
+            {emailPending ? "正在保存并发送…" : user.email ? "修改邮箱并发送验证邮件" : "添加邮箱并发送验证邮件"}
+          </button>
+        </form>
+      </section>
 
       <div className="account-grid">
         <section className="account-card">
@@ -125,7 +170,7 @@ export function AccountCenter({
         <section className="account-card">
           <div className="account-card-heading">
             <KeyRound size={20} />
-            <div><h2>修改密码</h2><p>成功后 go-user-system 会使该账号的全部现有会话失效。</p></div>
+            <div><h2>修改密码</h2><p>成功后该账号的全部现有会话失效。</p></div>
           </div>
           <form action={passwordAction} className="account-form">
             <PasswordField autoComplete="current-password" errors={passwordState.fieldErrors?.oldPassword} label="当前密码" name="oldPassword" />
@@ -144,7 +189,7 @@ export function AccountCenter({
       <section className="account-card account-authorization">
         <div className="account-card-heading">
           <ShieldCheck size={20} />
-          <div><h2>我的角色与权限</h2><p>这些权限来自 go-user-system；目前它们不等同于 KnowTrace-Workflow 的 Workspace 数据隔离。</p></div>
+          <div><h2>我的角色与权限</h2><p>这些权限不等同于 KnowTrace 的 Workspace 数据隔离。</p></div>
         </div>
         <div className="authorization-columns">
           <div><h3>角色</h3><CodeList empty="当前账号没有角色" values={authorization.role_codes} /></div>
@@ -156,7 +201,7 @@ export function AccountCenter({
         <section className="account-card account-admin">
           <div className="account-card-heading">
             <UserCog size={20} />
-            <div><h2>管理员：分配角色</h2><p>当前 go-user-system 尚无用户列表接口，请输入目标账号的数字用户 ID。</p></div>
+            <div><h2>管理员：分配角色</h2><p>请输入目标账号的数字用户 ID。</p></div>
           </div>
           {adminLoadError ? <p className="form-error">角色目录加载失败：{adminLoadError}</p> : null}
           {roles ? (

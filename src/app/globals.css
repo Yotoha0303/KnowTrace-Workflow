@@ -1657,3 +1657,34 @@ input, select, textarea, button { max-width: 100%; }
   .editor-card, .ai-panel, .revision-panel { width: 100%; }
   .panel-heading { gap: 12px; }
 }
+
+/* Email-first authentication */
+.login-page { padding: 16px; }
+.login-card { min-width: 0; }
+.login-card h1 { font-size: clamp(30px, 7vw, 34px); letter-spacing: -.025em; }
+.login-card > p:not(.eyebrow) { font-size: 14px; }
+.login-card > label { color: var(--ink); font-size: 13px; }
+.login-card > label > input, .login-card .input-with-icon input { font-size: 16px; }
+.login-card > label > input:focus, .login-card .input-with-icon:focus-within { box-shadow: 0 0 0 3px var(--light); }
+.login-card label > small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.login-message { min-height: 24px; color: var(--muted) !important; font-size: 13px !important; line-height: 1.55; text-align: left; }
+.auth-switch-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-size: 13px; }
+.auth-label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.auth-label-row a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 700; }
+.auth-primary-link { justify-content: center; text-decoration: none; }
+.account-summary-email { grid-column: span 2; }
+.account-summary-email strong { overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
+.email-status-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; margin-top: 8px; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 800; }
+.email-status-badge.is-verified { color: var(--pos); background: var(--pos-bg); }
+.account-email-card { margin-bottom: 18px; }
+.account-email-card .account-card-heading { align-items: flex-start; }
+.account-email-card .account-card-heading > div { min-width: 0; flex: 1; }
+.account-email-value { overflow-wrap: anywhere; margin: 0 0 18px; font-size: 16px; font-weight: 750; }
+.email-update-form, .email-resend-form { max-width: 620px; }
+.email-resend-form { margin-bottom: 18px; }
+.account-warning a { margin-left: 8px; color: inherit; font-weight: 800; }
+@media (max-width: 640px) {
+  .login-card { padding: 24px 20px; }
+  .account-summary-email { grid-column: 1 / -1; }
+  .account-form .button { justify-self: stretch; width: 100%; min-height: 44px; }
+}

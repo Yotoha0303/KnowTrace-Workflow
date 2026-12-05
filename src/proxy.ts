@@ -16,6 +16,7 @@ import {
   WORKSPACE_ID_HEADER,
 } from "@/features/auth/client-mode";
 
+const PUBLIC_AUTH_PAGES = new Set(["/verify-email", "/forgot-password", "/reset-password"]);
 const PUBLIC_PATHS = (pathname: string) =>
   pathname.startsWith("/api/v1/auth/") ||
   pathname.startsWith("/api/health") ||
@@ -94,6 +95,7 @@ function withoutIdentityHeaders(request: NextRequest) {
 async function nativeRequest(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   const authPage = pathname === "/login" || pathname === "/register";
+  if (PUBLIC_AUTH_PAGES.has(pathname)) return NextResponse.next();
   if (authPage) {
     return NextResponse.redirect(new URL("/", request.url));
   }
@@ -168,7 +170,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const authPage = pathname === "/login" || pathname === "/register";
   if (!isAuthEnabled()) {
-    return authPage
+    return authPage || PUBLIC_AUTH_PAGES.has(pathname)
       ? NextResponse.redirect(new URL("/", request.url))
       : NextResponse.next();
   }
@@ -176,7 +178,7 @@ export async function proxy(request: NextRequest) {
     return nativeRequest(request);
   }
   // 原生分支已在上方返回，剩下的都是 Cookie 客户端。
-  if (PUBLIC_PATHS(pathname)) return NextResponse.next();
+  if (PUBLIC_PATHS(pathname) || PUBLIC_AUTH_PAGES.has(pathname)) return NextResponse.next();
 
   if (pathname === "/register" && !isRegistrationEnabled()) {
     return NextResponse.redirect(new URL("/login?registration=disabled", request.url));

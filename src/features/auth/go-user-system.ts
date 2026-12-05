@@ -6,6 +6,8 @@ export const REFRESH_TOKEN_COOKIE = "refresh_token";
 const authUserSchema = z.object({
   id: z.number().int().positive(),
   username: z.string().min(1).max(255),
+  email: z.string().email().max(254).nullable().optional().default(null),
+  email_verified: z.boolean().optional().default(false),
   nickname: z.string().max(255),
   status: z.number().int(),
   last_login_at: z.string().optional(),
@@ -20,6 +22,18 @@ const accessSessionSchema = z.object({
 const loginSessionSchema = accessSessionSchema.extend({
   user: authUserSchema,
 });
+
+const emailDeliverySchema = z.object({
+  status: z.enum(["sent", "failed", "not_configured", "not_required", "already_verified"]),
+  email: z.string().email().nullable(),
+});
+const registerResultSchema = z.object({ user: authUserSchema, email_delivery: emailDeliverySchema });
+const emailStatusSchema = z.object({
+  email: z.string().email().nullable(),
+  email_verified: z.boolean(),
+  delivery_status: emailDeliverySchema.shape.status,
+});
+const forgotPasswordSchema = z.object({ accepted: z.boolean() });
 
 const authorizationSchema = z.object({
   role_codes: z.array(z.string()),
@@ -49,6 +63,8 @@ const envelopeSchema = z.object({
 export type AuthUser = z.infer<typeof authUserSchema>;
 export type AccessSession = z.infer<typeof accessSessionSchema>;
 export type LoginSession = z.infer<typeof loginSessionSchema>;
+export type RegisterResult = z.infer<typeof registerResultSchema>;
+export type EmailStatus = z.infer<typeof emailStatusSchema>;
 export type AuthorizationInfo = z.infer<typeof authorizationSchema>;
 export type Role = z.infer<typeof roleSchema>;
 export type Permission = z.infer<typeof permissionSchema>;
@@ -179,7 +195,7 @@ async function requestGoUserSystem<T>(
 
 export function loginWithGoUserSystem(
   input: {
-    username: string;
+    identifier: string;
     password: string;
   },
   /**
@@ -210,13 +226,44 @@ export function loginWithGoUserSystem(
 
 export function registerWithGoUserSystem(input: {
   username: string;
+  email: string;
   password: string;
-}): Promise<GoAuthResult<null>> {
+}): Promise<GoAuthResult<RegisterResult>> {
   return requestGoUserSystem(
     "/api/v1/auth/register",
-    z.null(),
+    registerResultSchema,
     { method: "POST", body: JSON.stringify(input) },
   );
+}
+
+export function verifyEmailWithGoUserSystem(token: string): Promise<GoAuthResult<null>> {
+  return requestGoUserSystem("/api/v1/auth/email/verify", z.null(), {
+    method: "POST", body: JSON.stringify({ token }),
+  });
+}
+
+export function forgotPasswordWithGoUserSystem(email: string): Promise<GoAuthResult<{ accepted: boolean }>> {
+  return requestGoUserSystem("/api/v1/auth/password/forgot", forgotPasswordSchema, {
+    method: "POST", body: JSON.stringify({ email }),
+  });
+}
+
+export function resetPasswordWithGoUserSystem(input: { token: string; new_password: string }): Promise<GoAuthResult<null>> {
+  return requestGoUserSystem("/api/v1/auth/password/reset", z.null(), {
+    method: "POST", body: JSON.stringify(input),
+  });
+}
+
+export function updateGoUserEmail(accessToken: string, input: { email: string; current_password: string }): Promise<GoAuthResult<EmailStatus>> {
+  return requestGoUserSystem("/api/v1/users/me/email", emailStatusSchema, {
+    method: "PUT", body: JSON.stringify(input), headers: { authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function resendGoUserEmailVerification(accessToken: string): Promise<GoAuthResult<EmailStatus>> {
+  return requestGoUserSystem("/api/v1/users/me/email/verification", emailStatusSchema, {
+    method: "POST", headers: { authorization: `Bearer ${accessToken}` },
+  });
 }
 
 export function refreshWithGoUserSystem(

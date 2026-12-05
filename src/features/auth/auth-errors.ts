@@ -93,12 +93,12 @@ export function classifyAuthError(
     case UPSTREAM_CODE.userNotFound:
       return {
         code: AUTH_ERROR_CODES.accountNotFound,
-        message: "账号不存在，请确认用户名。",
+        message: "邮箱/用户名或密码不正确，请检查后重试。",
       };
     case UPSTREAM_CODE.loginFailed:
       return {
         code: AUTH_ERROR_CODES.invalidCredentials,
-        message: "账号或密码错误。",
+        message: "邮箱/用户名或密码不正确，请检查后重试。",
       };
     case UPSTREAM_CODE.requestTimeout:
     case UPSTREAM_CODE.internalError:

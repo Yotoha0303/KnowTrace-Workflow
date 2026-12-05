@@ -5,8 +5,13 @@ import {
   authServiceBaseURL,
   listGoPermissions,
   listGoRoles,
+  forgotPasswordWithGoUserSystem,
   loginWithGoUserSystem,
   registerWithGoUserSystem,
+  resendGoUserEmailVerification,
+  resetPasswordWithGoUserSystem,
+  updateGoUserEmail,
+  verifyEmailWithGoUserSystem,
   updateGoUserPassword,
   updateGoUserProfile,
 } from "./go-user-system";
@@ -18,6 +23,8 @@ const loginData = {
   user: {
     id: 7,
     username: "yotoha",
+    email: "yotoha@example.com",
+    email_verified: true,
     nickname: "Yotoha",
     status: 1,
   },
@@ -52,7 +59,7 @@ describe("go-user-system client", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await loginWithGoUserSystem({ username: "yotoha", password: "secret" });
+    const result = await loginWithGoUserSystem({ identifier: "yotoha@example.com", password: "secret" });
 
     expect(result).toEqual({ ok: true, data: loginData, refreshToken: "refresh.jwt" });
     expect(fetchMock).toHaveBeenCalledWith(
@@ -71,7 +78,7 @@ describe("go-user-system client", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    await loginWithGoUserSystem({ username: "yotoha", password: "secret" }, "203.0.113.9");
+    await loginWithGoUserSystem({ identifier: "yotoha@example.com", password: "secret" }, "203.0.113.9");
 
     const init = fetchMock.mock.calls[0][1] as RequestInit;
     expect((init.headers as Record<string, string>)["x-forwarded-for"]).toBe("203.0.113.9");
@@ -83,8 +90,8 @@ describe("go-user-system client", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    await loginWithGoUserSystem({ username: "yotoha", password: "secret" });
-    await loginWithGoUserSystem({ username: "yotoha", password: "secret" }, "   ");
+    await loginWithGoUserSystem({ identifier: "yotoha@example.com", password: "secret" });
+    await loginWithGoUserSystem({ identifier: "yotoha@example.com", password: "secret" }, "   ");
 
     for (const call of fetchMock.mock.calls) {
       const headers = ((call[1] as RequestInit).headers ?? {}) as Record<string, string>;
@@ -98,7 +105,7 @@ describe("go-user-system client", () => {
       new Response(JSON.stringify({ success: true }), { status: 200 }),
     ));
 
-    await expect(loginWithGoUserSystem({ username: "u", password: "p" })).resolves.toMatchObject({
+    await expect(loginWithGoUserSystem({ identifier: "u", password: "p" })).resolves.toMatchObject({
       ok: false,
       status: 502,
     });
@@ -107,7 +114,7 @@ describe("go-user-system client", () => {
   it("reports an unavailable upstream without leaking the network error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("private upstream detail")));
 
-    await expect(loginWithGoUserSystem({ username: "u", password: "p" })).resolves.toEqual({
+    await expect(loginWithGoUserSystem({ identifier: "u", password: "p" })).resolves.toEqual({
       ok: false,
       status: 503,
       code: null,
@@ -118,7 +125,13 @@ describe("go-user-system client", () => {
   it("maps the complete account and RBAC contract to go-user-system", async () => {
     const fetchMock = vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
-      const data = url.endsWith("/admin/roles")
+      const data = url.endsWith("/auth/register")
+        ? { user: { id: 8, username: "new-user", email: "new@example.com", email_verified: false, nickname: "new-user", status: 1 }, email_delivery: { status: "sent", email: "new@example.com" } }
+        : url.endsWith("/users/me/email") || url.endsWith("/users/me/email/verification")
+          ? { email: "new@example.com", email_verified: false, delivery_status: "sent" }
+          : url.endsWith("/password/forgot")
+            ? { accepted: true }
+            : url.endsWith("/admin/roles")
         ? [{ id: 1, code: "user", name: "普通用户" }]
         : url.endsWith("/admin/permissions")
           ? [{ id: 1, code: "profile:read", name: "读取资料", method: "GET", path: "/api/v1/users/me" }]
@@ -127,9 +140,14 @@ describe("go-user-system client", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(registerWithGoUserSystem({ username: "new-user", password: "long-password" })).resolves.toMatchObject({ ok: true });
+    await expect(registerWithGoUserSystem({ username: "new-user", email: "new@example.com", password: "long-password" })).resolves.toMatchObject({ ok: true });
     await expect(updateGoUserProfile("access.jwt", { nickname: "新昵称" })).resolves.toMatchObject({ ok: true });
     await expect(updateGoUserPassword("access.jwt", { old_password: "old-password", new_password: "new-password" })).resolves.toMatchObject({ ok: true });
+    await expect(verifyEmailWithGoUserSystem("token")).resolves.toMatchObject({ ok: true });
+    await expect(forgotPasswordWithGoUserSystem("new@example.com")).resolves.toMatchObject({ ok: true });
+    await expect(resetPasswordWithGoUserSystem({ token: "token", new_password: "new-long-password" })).resolves.toMatchObject({ ok: true });
+    await expect(updateGoUserEmail("access.jwt", { email: "new@example.com", current_password: "long-password" })).resolves.toMatchObject({ ok: true });
+    await expect(resendGoUserEmailVerification("access.jwt")).resolves.toMatchObject({ ok: true });
     await expect(listGoRoles("access.jwt")).resolves.toMatchObject({ ok: true, data: [{ code: "user" }] });
     await expect(listGoPermissions("access.jwt")).resolves.toMatchObject({ ok: true, data: [{ code: "profile:read" }] });
     await expect(assignGoUserRoles("access.jwt", 12, ["user", "admin"])).resolves.toMatchObject({ ok: true });

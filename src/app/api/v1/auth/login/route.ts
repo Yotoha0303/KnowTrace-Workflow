@@ -10,9 +10,10 @@ import { AUTH_ERROR_CODES, classifyAuthError } from "@/features/auth/auth-errors
 import { bearerTokenFrom, isNativeClientRequest } from "@/features/auth/client-mode";
 
 const credentialsSchema = z.object({
-  username: z.string().trim().min(1).max(255),
+  identifier: z.string().trim().min(1).max(255).optional(),
+  username: z.string().trim().min(1).max(255).optional(),
   password: z.string().min(1).max(72),
-});
+}).refine((value) => Boolean(value.identifier || value.username));
 
 export async function POST(request: NextRequest) {
   if (!isAuthEnabled()) {
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
         ok: false,
         error: {
           code: "VALIDATION_ERROR",
-          message: "请输入用户名和密码。",
+          message: "请输入邮箱或用户名和密码。",
         },
       },
       { status: 400 },
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
     request.headers.get("x-real-ip")?.trim() ||
     null;
 
-  const result = await loginWithGoUserSystem(parsed.data, clientIp);
+  const result = await loginWithGoUserSystem({ identifier: parsed.data.identifier ?? parsed.data.username ?? "", password: parsed.data.password }, clientIp);
   if (!result.ok) {
     // 保留上游状态码，但把上游数字业务码翻译成客户端可区分的语义错误码。
     // 直接把上游码透传会让限流、停用和密码错误在客户端无法分辨（BUG-002）。

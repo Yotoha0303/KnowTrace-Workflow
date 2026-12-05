@@ -8,6 +8,8 @@ import {
   GO_PERMISSION,
   isRegistrationEnabled,
   registerWithGoUserSystem,
+  resendGoUserEmailVerification,
+  updateGoUserEmail,
   updateGoUserPassword,
   updateGoUserProfile,
 } from "@/features/auth/go-user-system";
@@ -29,7 +31,9 @@ function passwordSchema(label: string) {
   );
 }
 
+const emailSchema = z.string().trim().toLowerCase().email("请输入有效邮箱。").max(254, "邮箱最多 254 个字符。");
 const registrationSchema = z.object({
+  email: emailSchema,
   username: z.string().trim().min(3, "用户名至少需要 3 个字符。").max(64, "用户名最多 64 个字符。"),
   password: passwordSchema("密码"),
   passwordConfirm: z.string(),
@@ -41,6 +45,11 @@ const registrationSchema = z.object({
       path: ["passwordConfirm"],
     });
   }
+});
+
+const emailUpdateSchema = z.object({
+  email: emailSchema,
+  currentPassword: z.string().min(1, "当前密码为必填项。"),
 });
 
 const profileSchema = z.object({
@@ -111,16 +120,18 @@ export async function registerAccountAction(
     return upstreamFailure("当前部署未开放注册，请联系管理员创建账号。");
   }
   const parsed = registrationSchema.safeParse(
-    formDataFields(formData, ["username", "password", "passwordConfirm"]),
+    formDataFields(formData, ["email", "username", "password", "passwordConfirm"]),
   );
   if (!parsed.success) return validationFailure(parsed.error);
 
   const result = await registerWithGoUserSystem({
     username: parsed.data.username,
+    email: parsed.data.email,
     password: parsed.data.password,
   });
   if (!result.ok) return upstreamFailure(result.message);
-  redirect("/login?registered=1");
+  const params = new URLSearchParams({ email: parsed.data.email, delivery: result.data.email_delivery.status });
+  redirect(`/verify-email?${params.toString()}`);
 }
 
 export async function updateProfileAction(
@@ -156,6 +167,54 @@ export async function changePasswordAction(
 
   await clearCurrentSessionCookies();
   redirect("/login?passwordChanged=1");
+}
+
+export async function updateEmailAction(
+  _previous: AccountActionState,
+  formData: FormData,
+): Promise<AccountActionState> {
+  const auth = await authorizedContext(GO_PERMISSION.profileUpdate);
+  if (!auth.context) return upstreamFailure(auth.error);
+  const parsed = emailUpdateSchema.safeParse(formDataFields(formData, ["email", "currentPassword"]));
+  if (!parsed.success) return validationFailure(parsed.error);
+  const result = await updateGoUserEmail(auth.context.accessToken, {
+    email: parsed.data.email,
+    current_password: parsed.data.currentPassword,
+  });
+  if (!result.ok) return upstreamFailure(result.message);
+  const delivery = result.data.delivery_status;
+  return {
+    status: delivery === "sent" || delivery === "already_verified" ? "success" : "error",
+    message: delivery === "sent"
+      ? "邮箱已更新，验证邮件已发送。验证完成前不能用该邮箱找回密码。"
+      : delivery === "already_verified"
+        ? "该邮箱已经验证。"
+        : delivery === "not_configured"
+          ? "邮箱已保存，但邮件服务尚未配置，验证邮件未发送。配置后可在本页重新发送。"
+          : "邮箱已保存，但验证邮件发送失败。请稍后在本页重新发送。",
+  };
+}
+
+export async function resendEmailVerificationAction(
+  _previous: AccountActionState,
+  _formData: FormData,
+): Promise<AccountActionState> {
+  void _previous;
+  void _formData;
+  const auth = await authorizedContext(GO_PERMISSION.profileUpdate);
+  if (!auth.context) return upstreamFailure(auth.error);
+  const result = await resendGoUserEmailVerification(auth.context.accessToken);
+  if (!result.ok) return upstreamFailure(result.message);
+  if (result.data.delivery_status === "not_configured") {
+    return { status: "error", message: "邮件服务尚未配置，验证邮件未发送。配置后可再次重新发送。" };
+  }
+  if (result.data.delivery_status === "failed") {
+    return { status: "error", message: "验证邮件发送失败，请稍后重试。" };
+  }
+  if (result.data.delivery_status === "already_verified") {
+    return { status: "success", message: "该邮箱已经验证，无需重新发送。" };
+  }
+  return { status: "success", message: "验证邮件已重新发送，请查收邮箱。" };
 }
 
 export async function assignRolesAction(

@@ -110,6 +110,13 @@ services:
       REDIS_ENABLED: "true"
       REDIS_ADDR: auth-redis:6379
       COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      SMTP_HOST: ${AUTH_SMTP_HOST:-}
+      SMTP_PORT: ${AUTH_SMTP_PORT:-587}
+      SMTP_USERNAME: ${AUTH_SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${AUTH_SMTP_PASSWORD:-}
+      SMTP_FROM: ${AUTH_SMTP_FROM:-}
+      SMTP_TLS_MODE: ${AUTH_SMTP_TLS_MODE:-starttls}
+      AUTH_PUBLIC_BASE_URL: ${AUTH_PUBLIC_BASE_URL:-http://localhost:3000}
       TRUSTED_PROXIES: ${AUTH_TRUSTED_PROXIES:-}
     depends_on:
       auth-bootstrap:
