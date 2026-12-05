@@ -103,7 +103,7 @@ test("identified independent reviewer can freeze a reliable knowledge release", 
 
     await page.goto(`/claims/${claimId}/reliability`);
     await expect(page).toHaveURL(/\/login\?next=/);
-    await page.getByLabel("用户名").fill(username!);
+    await page.getByLabel("邮箱或用户名", { exact: true }).fill(username!);
     await page.getByLabel("密码").fill(password!);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/claims/${claimId}/reliability$`));

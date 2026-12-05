@@ -8,7 +8,7 @@ test("authorized administrator can replace a target user's roles", async ({ page
   test.skip(!adminUsername || !adminPassword || !targetUserID, "requires disposable admin and target accounts");
 
   await page.goto("/login");
-  await page.getByLabel("用户名").fill(adminUsername!);
+  await page.getByLabel("邮箱或用户名", { exact: true }).fill(adminUsername!);
   await page.getByLabel("密码", { exact: true }).fill(adminPassword!);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);

@@ -15,7 +15,7 @@ test("register, update profile and invalidate all sessions after password change
 
   await expect(page).toHaveURL(/\/login\?registered=1$/);
   await expect(page.getByText("账号已创建，请使用新账号登录。", { exact: true })).toBeVisible();
-  await page.getByLabel("用户名").fill(username!);
+  await page.getByLabel("邮箱或用户名", { exact: true }).fill(username!);
   await page.getByLabel("密码", { exact: true }).fill(oldPassword!);
   await page.getByRole("button", { name: "登录", exact: true }).click();
 
@@ -33,7 +33,7 @@ test("register, update profile and invalidate all sessions after password change
   await expect(page).toHaveURL(/\/login\?passwordChanged=1$/);
   await expect(page.getByText(/全部会话已退出/)).toBeVisible();
 
-  await page.getByLabel("用户名").fill(username!);
+  await page.getByLabel("邮箱或用户名", { exact: true }).fill(username!);
   await page.getByLabel("密码", { exact: true }).fill(oldPassword!);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/login/);

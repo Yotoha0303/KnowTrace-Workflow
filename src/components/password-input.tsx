@@ -12,7 +12,7 @@ export function PasswordInput({ label, ...props }: PasswordInputProps) {
 
   return (
     <span className="password-input">
-      <input {...props} type={visible ? "text" : "password"} />
+      <input {...props} aria-label={label} type={visible ? "text" : "password"} />
       <button
         aria-label={`${visible ? "隐藏" : "显示"}${label}`}
         aria-pressed={visible}

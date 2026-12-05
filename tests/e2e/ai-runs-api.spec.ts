@@ -14,7 +14,7 @@ const authPassword = process.env.AUTH_E2E_PASSWORD;
 test("versioned AI run API triggers, reads back and scopes a run", async ({ page }) => {
   if (authUsername && authPassword) {
     await page.goto("/login");
-    await page.getByLabel("用户名").fill(authUsername);
+    await page.getByLabel("邮箱或用户名", { exact: true }).fill(authUsername);
     await page.getByLabel("密码", { exact: true }).fill(authPassword);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);

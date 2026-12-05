@@ -23,7 +23,7 @@ test("capture → AI review → accepted knowledge structure", async ({ page }) 
         "authentication is enabled; provide AUTH_E2E_USERNAME and AUTH_E2E_PASSWORD",
       );
     }
-    await page.getByLabel("用户名").fill(username);
+    await page.getByLabel("邮箱或用户名", { exact: true }).fill(username);
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);

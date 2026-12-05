@@ -8,7 +8,7 @@ test("versioned API supports a conflict-safe mobile capture lifecycle", async ({
 }) => {
   if (authUsername && authPassword) {
     await page.goto("/login");
-    await page.getByLabel("用户名").fill(authUsername);
+    await page.getByLabel("邮箱或用户名", { exact: true }).fill(authUsername);
     await page.getByLabel("密码", { exact: true }).fill(authPassword);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);

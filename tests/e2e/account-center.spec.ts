@@ -7,7 +7,7 @@ test("authenticated user can inspect the go-user-system account center", async (
   test.skip(!username || !password, "requires a running go-user-system test account");
 
   await page.goto("/login");
-  await page.getByLabel("用户名").fill(username!);
+  await page.getByLabel("邮箱或用户名", { exact: true }).fill(username!);
   await page.getByLabel("密码", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "登录", exact: true }).click();
 

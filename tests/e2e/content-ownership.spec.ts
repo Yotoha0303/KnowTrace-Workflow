@@ -7,7 +7,7 @@ const memberPassword = process.env.AUTH_E2E_MEMBER_PASSWORD;
 
 async function login(page: Page, username: string, password: string) {
   await page.goto("/login");
-  await page.getByLabel("用户名").fill(username);
+  await page.getByLabel("邮箱或用户名", { exact: true }).fill(username);
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
