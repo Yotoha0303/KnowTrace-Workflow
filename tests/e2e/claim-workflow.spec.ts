@@ -107,7 +107,7 @@ test("AI candidate claim → evidence review → ready for review", async ({ pag
 
   await expect(claimCard.locator(".claim-status")).toContainText("待审核");
   await expect(auditResult).toContainText("输入已变化，请重新审查");
-  await expect(page.getByText("这里没有“已验证”按钮")).toBeVisible();
+  await expect(page.getByText(/没有“已验证”按钮/)).toBeVisible();
   await expect(page.getByRole("button", { name: /退回补充证据/ })).toBeVisible();
   const concludeButton = claimCard.getByRole("button", { name: "保存人工结论" });
   await expect(claimCard.getByText("结论类型（必选）")).toBeVisible();
