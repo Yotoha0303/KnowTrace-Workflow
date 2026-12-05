@@ -66,6 +66,12 @@ describe("go-user-system client", () => {
       "http://127.0.0.1:8082/api/v1/auth/login",
       expect.objectContaining({ method: "POST", cache: "no-store", redirect: "error" }),
     );
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(String(init.body))).toEqual({
+      identifier: "yotoha@example.com",
+      username: "yotoha@example.com",
+      password: "secret",
+    });
   });
 
   // ---- 2026-10-01 新增：登录必须转发真实客户端 IP（docs/19 的 D-08）----

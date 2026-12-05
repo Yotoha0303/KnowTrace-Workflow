@@ -218,7 +218,7 @@ export function loginWithGoUserSystem(
     loginSessionSchema,
     {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, username: input.identifier }),
       ...(forwardedIp ? { headers: { "x-forwarded-for": forwardedIp } } : {}),
     },
   );
