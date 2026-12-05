@@ -32,6 +32,7 @@
 - **想做架构决策** → [`adr/README.md`](adr/README.md)
 - **要接手这个项目（团队）** → [`22-团队视角-接手与协作.md`](22-团队视角-接手与协作.md)
 - **只是想用它（使用者）** → [`23-用户视角-使用与信任边界.md`](23-用户视角-使用与信任边界.md)
+- **想自托管、升级或接本地 AI 网关** → [`30-self-hosting-and-upgrade.md`](30-self-hosting-and-upgrade.md)
 
 ## 契约层
 
@@ -84,6 +85,8 @@
 | --- | --- | --- |
 | [`27-saas-business-and-ux-replan.md`](27-saas-business-and-ux-replan.md) | 项目所有者与产品规划者 | SaaS 首选人群、付费假设、自然行为流程、能力取舍与验证路线（规划建议，尚未实现） |
 | [`28-paddle-monthly-subscription.md`](28-paddle-monthly-subscription.md) | 项目所有者与维护者 | Paddle 月订阅配置、Webhook、权益规则、沙盒测试与上线前待办 |
+| [`29-email-modern-login.md`](29-email-modern-login.md) | 项目所有者与维护者 | 邮箱注册、验证、找回密码与生产部署顺序 |
+| [`30-self-hosting-and-upgrade.md`](30-self-hosting-and-upgrade.md) | 自托管部署者 | 轻量编排、安全默认值、备份、升级、回滚、离线镜像与本地 AI 网关 |
 
 > 第三个维度（**个人 / 独立开发者视角**）不在本仓库，见
 > [`../../KnowTrace-career-assets/独立开发者视角.md`](../../KnowTrace-career-assets/独立开发者视角.md)——

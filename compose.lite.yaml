@@ -1,4 +1,4 @@
-# KnowTrace-Workflow 交付轻量版编排文件 (compose.lite.yaml)
+# KnowTrace-Workflow 自托管轻量版编排文件 (compose.lite.yaml)
 # 专为个人研究员、一人工作室与轻量云服务器 (1C2G / 2C4G) 定制
 # 相比完整版剥离了 6 个纯运维监控容器 (Prometheus/Grafana/Loki/Alloy/Alertmanager/Blackbox)
 # 并将业务库与认证库收敛至单一 PostgreSQL 实例，常驻内存占用 < 800MB
@@ -20,9 +20,9 @@ services:
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:-knowtrace_root_pwd}
-      APP_DB_PASSWORD: ${POSTGRES_PASSWORD:-knowtrace}
-      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-knowtrace_auth_123}
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:?Set POSTGRES_ROOT_PASSWORD in the deployment environment}
+      APP_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the deployment environment}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in the deployment environment}
       TZ: UTC
       PGTZ: UTC
     ports:
@@ -41,7 +41,9 @@ services:
   # 极简 Redis 缓存与会话黑名单支持
   redis:
     image: redis:7.4-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    command: [sh, -ec, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in the deployment environment}
     volumes:
       - knowtrace_lite_redis_data:/data
     healthcheck:
@@ -55,13 +57,13 @@ services:
   # 认证服务数据库迁移任务
   auth-migrate:
     build: *auth-build
-    image: knowtrace-workflow-auth:lite
+    image: ${KNOWTRACE_AUTH_IMAGE:-knowtrace-workflow-auth:lite}
     command: ["migrate", "up"]
     environment:
       DB_HOST: single-postgres
       DB_PORT: "5432"
       DB_USER: go_user_system
-      DB_PASSWORD: ${AUTH_DB_PASSWORD:-knowtrace_auth_123}
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in the deployment environment}
       DB_NAME: go_user_system
     depends_on:
       single-postgres:
@@ -71,17 +73,17 @@ services:
   # 默认管理员用户自动初始化
   auth-bootstrap:
     build: *auth-build
-    image: knowtrace-workflow-auth:lite
+    image: ${KNOWTRACE_AUTH_IMAGE:-knowtrace-workflow-auth:lite}
     command: ["bootstrap-admin-if-needed"]
     environment:
       DB_HOST: single-postgres
       DB_PORT: "5432"
       DB_USER: go_user_system
-      DB_PASSWORD: ${AUTH_DB_PASSWORD:-knowtrace_auth_123}
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in the deployment environment}
       DB_NAME: go_user_system
-      BOOTSTRAP_ADMIN_USERNAME: ${KNOWTRACE_ADMIN_USERNAME:-KnowTrace-Admin}
-      BOOTSTRAP_ADMIN_PASSWORD: ${KNOWTRACE_ADMIN_PASSWORD:-KnowTrace@123456}
-      JWT_SECRET: ${AUTH_JWT_SECRET:-knowtrace_super_secure_jwt_secret_token_2026}
+      BOOTSTRAP_ADMIN_USERNAME: ${KNOWTRACE_ADMIN_USERNAME:?Set KNOWTRACE_ADMIN_USERNAME in the deployment environment}
+      BOOTSTRAP_ADMIN_PASSWORD: ${KNOWTRACE_ADMIN_PASSWORD:?Set KNOWTRACE_ADMIN_PASSWORD in the deployment environment}
+      JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in the deployment environment}
     depends_on:
       auth-migrate:
         condition: service_completed_successfully
@@ -90,24 +92,25 @@ services:
   # Go 原生高性能用户认证微服务
   auth:
     build: *auth-build
-    image: knowtrace-workflow-auth:lite
+    image: ${KNOWTRACE_AUTH_IMAGE:-knowtrace-workflow-auth:lite}
     ports:
       - "127.0.0.1:${AUTH_BACKEND_PORT:-8082}:8082"
     environment:
       DB_HOST: single-postgres
       DB_PORT: "5432"
       DB_USER: go_user_system
-      DB_PASSWORD: ${AUTH_DB_PASSWORD:-knowtrace_auth_123}
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in the deployment environment}
       DB_NAME: go_user_system
       APP_ENV: production
       APP_PORT: "8082"
-      JWT_SECRET: ${AUTH_JWT_SECRET:-knowtrace_super_secure_jwt_secret_token_2026}
+      JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in the deployment environment}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${AUTH_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
       JWT_REFRESH_TOKEN_EXPIRE_HOURS: ${AUTH_REFRESH_TOKEN_EXPIRE_HOURS:-168}
-      REGISTRATION_ENABLED: ${AUTH_REGISTRATION_ENABLED:-true}
+      REGISTRATION_ENABLED: ${AUTH_REGISTRATION_ENABLED:-false}
       REDIS_ENABLED: "true"
       REDIS_ADDR: redis:6379
-      COOKIE_SECURE: "false"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in the deployment environment}
+      COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       SMTP_HOST: ${AUTH_SMTP_HOST:-}
       SMTP_PORT: ${AUTH_SMTP_PORT:-587}
       SMTP_USERNAME: ${AUTH_SMTP_USERNAME:-}
@@ -133,25 +136,31 @@ services:
     build:
       context: .
       args:
-        KNOWTRACE_APP_REVISION: lite-customer-20261114
+        KNOWTRACE_APP_REVISION: ${KNOWTRACE_APP_REVISION:-local}
         NODE_OPTIONS: --max-old-space-size=1024
+    image: ${KNOWTRACE_APP_IMAGE:-knowtrace-workflow-app:lite}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      DATABASE_URL: postgres://knowtrace_workflow:${POSTGRES_PASSWORD:-knowtrace}@single-postgres:5432/knowtrace_workflow
+      DATABASE_URL: postgres://knowtrace_workflow:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the deployment environment}@single-postgres:5432/knowtrace_workflow
       EVIDENCE_UPLOAD_DIR: /app/data/uploads/evidence
       AUTH_ENABLED: "true"
       AUTH_SERVICE_URL: http://auth:8082
-      AUTH_REGISTRATION_ENABLED: ${AUTH_REGISTRATION_ENABLED:-true}
-      AUTH_COOKIE_SECURE: "false"
-      WORKFLOW_SINGLE_USER_MODE: ${WORKFLOW_SINGLE_USER_MODE:-true}
+      AUTH_REGISTRATION_ENABLED: ${AUTH_REGISTRATION_ENABLED:-false}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      WORKFLOW_SINGLE_USER_MODE: ${WORKFLOW_SINGLE_USER_MODE:-false}
+      KNOWTRACE_DEPLOYMENT_MODE: ${KNOWTRACE_DEPLOYMENT_MODE:-local}
       AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-mock}
       AI_REQUEST_TIMEOUT_MS: "90000"
       AI_MAX_INPUT_CHARS: "12000"
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
     ports:
-      - "${KNOWTRACE_HOST:-0.0.0.0}:${KNOWTRACE_PORT:-3000}:3000"
+      - "${KNOWTRACE_HOST:-127.0.0.1}:${KNOWTRACE_PORT:-3000}:3000"
     volumes:
       - ./data/uploads:/app/data/uploads
     depends_on:

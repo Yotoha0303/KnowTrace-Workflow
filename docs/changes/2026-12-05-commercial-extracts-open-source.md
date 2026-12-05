@@ -41,4 +41,35 @@
 
 ## 执行结果
 
-待本地准备完成后填写。
+本地准备已完成，未合并 `main`，未 push 提取分支。
+
+### 保留并适配
+
+- Semgrep anti-handcrafting 规则与 `make lint-governance`；缺少 Semgrep 时明确失败。
+- `.gitleaksignore` 改为相对路径指纹，并逐条核对当前 CI/测试占位符。
+- 用户、升级/回滚、备份和本地 AI 网关说明合并适配为 `docs/30-self-hosting-and-upgrade.md`，接入现有文档索引。
+- 商业部署脚本的并发锁、原子备份、校验和与版本化回滚方法适配为 `scripts/self-host.sh`，目标改为现有 `compose.lite.yaml`。
+- 离线镜像导出改为真实执行 `docker save`，生成镜像清单、加载脚本和 SHA-256 清单。
+- 轻量编排改为凭据必填、注册默认关闭、应用默认回环绑定、Redis 密码必填，并提供稳定的应用/认证镜像变量。
+
+### 明确排除
+
+- 商业 EULA 与 Apache-2.0 `LICENSE` 替换。
+- 企业商业版定位、销售话术和旧商业 Compose。
+- 默认管理员凭据、敏感默认值、默认开放注册、旧商业端口和本地配置。
+- 旧文档中的绝对路径、过时拓扑、默认凭据说明和未经当前代码验证的承诺。
+
+### 验证结果
+
+- 脚本语法检查通过。
+- `bash scripts/test-self-host.sh` 通过，覆盖缺失管理员凭据拒绝、环境文件权限、备份与损坏拒绝、备份失败、非法回滚、缺失配置和离线导出清单。
+- 使用占位环境变量的 `docker compose -f compose.lite.yaml config -q` 通过。
+- 本次新增 Markdown 相对链接检查通过；`docs/README.md` 原有仓库外链接不在本次范围。
+- `git diff --check` 与敏感标记扫描通过；`LICENSE` 仍为 Apache-2.0。
+- 本机未安装 Semgrep，因此未实际运行 Semgrep 规则；Makefile 目标会在缺失时明确失败。
+
+### 合并前待决定
+
+- 是否把 `make lint-governance` 接入 CI，以及 CI 中 Semgrep 的安装/版本固定方式。
+- 是否接受轻量编排从公开默认凭据切换为必填环境变量的兼容性变化。
+- 在隔离机器上完成离线镜像加载、首次安装、备份恢复和回滚演练后再合并。
