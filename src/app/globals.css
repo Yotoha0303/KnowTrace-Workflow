@@ -1531,6 +1531,9 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
 .ai-settings-options strong { color: var(--ink); font-size: 14px; }
 .ai-settings-options small { margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .ai-settings-fields { display: grid; gap: 14px; margin-top: 16px; }
+.custom-api-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.custom-api-actions .button { justify-content: center; min-height: 42px; }
+@media (max-width: 560px) { .custom-api-actions { grid-template-columns: minmax(0, 1fr); } }
 .ai-settings-boundaries { display: grid; gap: 0; margin: 0; }
 .ai-settings-boundaries > div {
   display: grid;

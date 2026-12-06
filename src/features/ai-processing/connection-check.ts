@@ -22,6 +22,8 @@ import type {
   testCCSwitchCurrentProviderSchema,
   testCCSwitchCodexOAuthSchema,
   testAIThreeLayerSchema,
+  checkCustomAIAddressSchema,
+  fetchCustomAIModelsSchema,
 } from "./schema";
 import { resolveAIDeploymentMode } from "./deployment-mode";
 import { parseStructuredAIText } from "./structured-output";
@@ -346,6 +348,8 @@ export async function testCCSwitchCodexOAuth(input: TestInput) {
 
 
 type AIThreeLayerInput = z.infer<typeof testAIThreeLayerSchema>;
+type CustomAIAddressInput = z.infer<typeof checkCustomAIAddressSchema>;
+type CustomAIModelsInput = z.infer<typeof fetchCustomAIModelsSchema>;
 type TestFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 type TestLookup = (
   hostname: string,
@@ -366,6 +370,78 @@ function modelIdsFromPayload(payload: unknown): string[] {
     const id = typeof value.id === "string" ? value.id : value.name;
     return typeof id === "string" && id.trim() ? [id.trim()] : [];
   });
+}
+
+function customAIHeaders(protocol: CustomAIAddressInput["protocol"], apiKey: string): Record<string, string> {
+  if (!apiKey) return {};
+  return protocol === "anthropic_messages"
+    ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
+    : { Authorization: `Bearer ${apiKey}` };
+}
+
+export async function checkCustomAIAddress(
+  input: CustomAIAddressInput,
+  dependencies: { fetchFunction?: TestFetch; lookupFunction?: TestLookup } = {},
+) {
+  const baseURL = normalizeCustomAIBaseURL(input.baseURL);
+  const fetchFunction = createCustomAIFetch(baseURL, dependencies);
+  const startedAt = Date.now();
+  let response: Response;
+  try {
+    response = await fetchFunction(`${baseURL.replace(/\/$/, "")}/models`, {
+      headers: customAIHeaders(input.protocol, input.apiKey),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    throw new AppError(
+      "AI_CUSTOM_ADDRESS_UNREACHABLE",
+      error instanceof AppError ? error.message : "请求地址无法访问，请检查地址和网络。",
+    );
+  }
+  const latencyMs = Date.now() - startedAt;
+  const message =
+    response.status === 401 || response.status === 403
+      ? `请求地址可访问（HTTP ${response.status}，${latencyMs}ms），但鉴权未通过，请检查 API Key。`
+      : response.status === 404
+        ? `请求地址可访问（HTTP 404，${latencyMs}ms），但未找到模型列表接口。`
+        : `请求地址可访问（HTTP ${response.status}，${latencyMs}ms）。`;
+  return { reachable: true as const, status: response.status, latencyMs, message };
+}
+
+export async function fetchCustomAIModels(
+  input: CustomAIModelsInput,
+  dependencies: { fetchFunction?: TestFetch; lookupFunction?: TestLookup } = {},
+) {
+  const baseURL = normalizeCustomAIBaseURL(input.baseURL);
+  const fetchFunction = createCustomAIFetch(baseURL, dependencies);
+  const startedAt = Date.now();
+  let response: Response;
+  try {
+    response = await fetchFunction(`${baseURL.replace(/\/$/, "")}/models`, {
+      headers: customAIHeaders(input.protocol, input.apiKey),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    throw new AppError(
+      "AI_CUSTOM_MODELS_UNREACHABLE",
+      error instanceof AppError ? error.message : "无法获取模型列表，请检查请求地址和网络。",
+    );
+  }
+  if (!response.ok) {
+    throw new AppError(
+      "AI_CUSTOM_MODELS_FAILED",
+      response.status === 401 || response.status === 403
+        ? `模型列表鉴权失败（HTTP ${response.status}），请检查 API Key。`
+        : `模型列表接口不可用（HTTP ${response.status}）。`,
+    );
+  }
+  const models = [...new Set(modelIdsFromPayload(await response.json().catch(() => null)))].slice(0, 500);
+  if (models.length === 0) {
+    throw new AppError("AI_CUSTOM_MODELS_EMPTY", "模型列表响应中没有可识别的模型 ID。");
+  }
+  return { models, latencyMs: Date.now() - startedAt };
 }
 
 function safeTestFailure(error: unknown): string {

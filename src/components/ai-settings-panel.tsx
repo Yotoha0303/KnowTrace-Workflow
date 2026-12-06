@@ -12,31 +12,23 @@ import {
 } from "lucide-react";
 
 import {
-  detectCCSwitchAction,
-  testCCSwitchThreeLayerAction,
+  checkCustomAIAddressAction,
+  fetchCustomAIModelsAction,
   testAIThreeLayerAction,
 } from "@/app/actions";
-import {
-  DEFAULT_CC_SWITCH_BASE_URL,
-  normalizeCustomAIBaseURL,
-} from "@/features/ai-processing/connection";
-import {
-  effectiveAIConfigurationMode,
-  type AIDeploymentMode,
-} from "@/features/ai-processing/deployment-mode";
+import { normalizeCustomAIBaseURL } from "@/features/ai-processing/connection";
+import type { AIDeploymentMode } from "@/features/ai-processing/deployment-mode";
 import {
   aiServiceLabel,
   clearAISettings,
   defaultAISettingsForDeployment,
   saveAISettings,
-  settingsUseCCSwitch,
   useSavedAISettings,
-  type AIConfigurationMode,
   type AISettings,
   type CustomAIProtocol,
 } from "@/components/ai-settings-store";
 
-type ServiceChoice = "ccswitch" | "openai" | "deepseek" | "custom";
+type ServiceChoice = "openai" | "deepseek" | "custom";
 type Status = { kind: "idle" | "success" | "error" | "info"; message: string };
 type ConnectionStage = {
   id: "connection" | "route" | "model";
@@ -63,7 +55,7 @@ function withoutSecrets(settings: AISettings): AISettings {
 function serviceChoice(settings: AISettings): ServiceChoice {
   if (settings.provider === "deepseek") return "deepseek";
   if (settings.provider === "custom") return "custom";
-  return settings.openAIConnectionMode === "api_key" ? "openai" : "ccswitch";
+  return "openai";
 }
 
 export function AISettingsPanel({
@@ -81,27 +73,21 @@ export function AISettingsPanel({
     message: "尚未检测。",
   });
   const [isTesting, startTesting] = useTransition();
+  const [customAddressStatus, setCustomAddressStatus] = useState<Status>({ kind: "idle", message: "" });
+  const [customModelStatus, setCustomModelStatus] = useState<Status>({ kind: "idle", message: "" });
+  const [customModels, setCustomModels] = useState<string[]>([]);
+  const [checkingCustomAddress, setCheckingCustomAddress] = useState(false);
+  const [fetchingCustomModels, setFetchingCustomModels] = useState(false);
 
   const defaultSettings = defaultAISettingsForDeployment(deploymentMode);
   const rawSettings = draft ?? (saved ? withoutSecrets(saved) : defaultSettings);
-  const configurationMode = effectiveAIConfigurationMode(
-    deploymentMode,
-    rawSettings.configurationMode,
-  );
-  // Local mode has exactly one service: CC-Switch. Normalize inconsistent
-  // legacy settings for display and detection so the controls cannot vanish;
-  // the normalized choice is only persisted when the user saves.
-  const settings =
-    deploymentMode === "local" && configurationMode === "local"
-      ? {
-          ...rawSettings,
-          provider: "openai" as const,
-          openAIConnectionMode: "ccswitch_auto" as const,
-        }
-      : rawSettings;
+  const settings: AISettings = {
+    ...rawSettings,
+    configurationMode: "cloud",
+    provider: rawSettings.provider === "custom" || rawSettings.provider === "deepseek" ? rawSettings.provider : "openai",
+    openAIConnectionMode: "api_key",
+  };
   const choice = serviceChoice(settings);
-  const cloudCCSwitchMigration =
-    deploymentMode === "cloud" && settingsUseCCSwitch(settings);
   const hasSavedSecret = Boolean(
     saved?.rememberCredentials &&
       (saved.openAIKey ||
@@ -122,43 +108,12 @@ export function AISettingsPanel({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  useEffect(() => {
-    if (deploymentMode !== "local" || configurationMode !== "local") return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      setConnection({ phase: "checking", message: "正在检测 CC-Switch 路由…" });
-      void detectCCSwitchAction({
-        baseURL: settings.ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
-      }).then((result) => {
-        if (cancelled) return;
-        if (!result.ok) {
-          setConnection({ phase: "error", message: result.error.message });
-          return;
-        }
-        const usable =
-          result.data.directMessagesCompatible || result.data.routeActive;
-        setConnection({
-          phase: usable ? "reachable" : "error",
-          message: usable
-            ? "已检测到可用路由，可以开始使用；尚未运行模型测试。"
-            : "尚未发现可用路由。请启动 CC-Switch 或检查地址，也可以改用本地处理。",
-        });
-      });
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [configurationMode, deploymentMode, settings.ccSwitchBaseURL]);
 
   function update(patch: Partial<AISettings>) {
     setDraft({ ...settings, ...patch });
     setStatus({ kind: "idle", message: "" });
     setConfirmClear(false);
     if (
-      "ccSwitchBaseURL" in patch ||
-      "ccSwitchCodexModel" in patch ||
-      "ccSwitchToken" in patch ||
       "openAIKey" in patch ||
       "openAIModel" in patch ||
       "deepSeekKey" in patch ||
@@ -170,6 +125,11 @@ export function AISettingsPanel({
       "customKey" in patch
     ) {
       setConnection({ phase: "idle", message: "配置已变化，等待重新检测。" });
+    }
+    if ("customProtocol" in patch || "customBaseURL" in patch || "customKey" in patch) {
+      setCustomAddressStatus({ kind: "idle", message: "" });
+      setCustomModelStatus({ kind: "idle", message: "" });
+      setCustomModels([]);
     }
   }
 
@@ -197,29 +157,9 @@ export function AISettingsPanel({
     } else {
       update({
         provider: "openai",
-        configurationMode: next === "openai" ? "cloud" : "local",
-        openAIConnectionMode: next === "openai" ? "api_key" : "ccswitch_auto",
-      });
-    }
-    setConnection({ phase: "idle", message: "尚未检测。" });
-  }
-
-  function chooseConfigurationMode(next: AIConfigurationMode) {
-    if (deploymentMode === "cloud") return;
-    if (next === "local") {
-      update({
-        configurationMode: "local",
-        provider: "openai",
-        openAIConnectionMode: "ccswitch_auto",
-      });
-    } else if (choice === "ccswitch") {
-      update({
         configurationMode: "cloud",
-        provider: "openai",
         openAIConnectionMode: "api_key",
       });
-    } else {
-      update({ configurationMode: "cloud" });
     }
     setConnection({ phase: "idle", message: "尚未检测。" });
   }
@@ -236,14 +176,6 @@ export function AISettingsPanel({
   }
 
   function save() {
-    if (cloudCCSwitchMigration) {
-      setStatus({
-        kind: "error",
-        message:
-          "旧配置选择了 CC-Switch，但云端模式不能使用它。请改选 OpenAI、DeepSeek 或自定义 API 后再保存。",
-      });
-      return;
-    }
     if (choice === "custom") {
       const merged = mergedSettings();
       if (!settings.customModel.trim()) {
@@ -304,41 +236,6 @@ export function AISettingsPanel({
     });
   }
 
-  function testConnection() {
-    const merged = mergedSettings();
-    setConnection({
-      phase: "testing",
-      message: "正在依次检测连接、路由和固定模型响应，不发送你的记录…",
-      stages: [],
-    });
-    startTesting(async () => {
-      const result = await testCCSwitchThreeLayerAction({
-        baseURL: merged.ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
-        apiKey: merged.ccSwitchToken.trim() || undefined,
-        model: merged.ccSwitchCodexModel.trim() || "claude-sonnet-4-5",
-      });
-      if (result.ok && result.data.passed) {
-        setConnection({
-          phase: "ready",
-          message: `三层测试通过（模型响应 ${result.data.latencyMs}ms）。CC-Switch 当前供应商变化后，建议重新测试。`,
-          stages: result.data.stages,
-        });
-      } else if (result.ok) {
-        const failed = result.data.stages.find((stage) => stage.status === "failed");
-        setConnection({
-          phase: "error",
-          message: `三层测试停在“${failed?.label ?? "未知"}”层，当前填写已保留。`,
-          stages: result.data.stages,
-        });
-      } else {
-        setConnection({
-          phase: "error",
-          message: `测试未通过，当前填写已保留。${result.error.message}`,
-        });
-      }
-    });
-  }
-
   function testCloudConnection() {
     const merged = mergedSettings();
     setConnection({
@@ -348,16 +245,7 @@ export function AISettingsPanel({
     });
     startTesting(async () => {
       const input =
-        choice === "custom"
-          ? {
-              provider: "custom" as const,
-              displayName: merged.customDisplayName.trim() || "自定义 API",
-              protocol: merged.customProtocol,
-              baseURL: merged.customBaseURL.trim(),
-              apiKey: merged.customKey,
-              model: merged.customModel.trim(),
-            }
-          : choice === "deepseek"
+        choice === "deepseek"
             ? {
                 provider: "deepseek" as const,
                 apiKey: merged.deepSeekKey,
@@ -394,6 +282,51 @@ export function AISettingsPanel({
         });
       }
     });
+  }
+
+  async function checkCustomAddress() {
+    const merged = mergedSettings();
+    setCheckingCustomAddress(true);
+    setCustomAddressStatus({ kind: "info", message: "正在单独检查请求地址是否可访问…" });
+    try {
+      const result = await checkCustomAIAddressAction({
+        protocol: merged.customProtocol,
+        baseURL: merged.customBaseURL.trim(),
+        apiKey: merged.customKey.trim(),
+      });
+      setCustomAddressStatus(
+        result.ok
+          ? { kind: result.data.status === 401 || result.data.status === 403 ? "error" : "success", message: result.data.message }
+          : { kind: "error", message: result.error.message },
+      );
+    } finally {
+      setCheckingCustomAddress(false);
+    }
+  }
+
+  async function fetchCustomModels() {
+    const merged = mergedSettings();
+    setFetchingCustomModels(true);
+    setCustomModelStatus({ kind: "info", message: "正在获取模型列表…" });
+    try {
+      const result = await fetchCustomAIModelsAction({
+        protocol: merged.customProtocol,
+        baseURL: merged.customBaseURL.trim(),
+        apiKey: merged.customKey.trim(),
+      });
+      if (result.ok) {
+        setCustomModels(result.data.models);
+        setCustomModelStatus({
+          kind: "success",
+          message: `已获取 ${result.data.models.length} 个模型（${result.data.latencyMs}ms），请选择模型。`,
+        });
+      } else {
+        setCustomModels([]);
+        setCustomModelStatus({ kind: "error", message: result.error.message });
+      }
+    } finally {
+      setFetchingCustomModels(false);
+    }
   }
 
   function renderCloudThreeLayerTest() {
@@ -453,10 +386,7 @@ export function AISettingsPanel({
     setConnection({ phase: "idle", message: "尚未检测。" });
     setStatus({
       kind: "success",
-      message:
-        deploymentMode === "cloud"
-          ? "已清除当前标签页的 AI 配置。本地处理不受影响；服务端配置、账户和订阅均未改变。"
-          : "已清除当前标签页的 AI 配置。本地处理不受影响；CC-Switch、服务端配置、账户和订阅均未改变。",
+      message: "已清除当前标签页的 AI 配置。本地处理不受影响；服务端配置、账户和订阅均未改变。",
     });
   }
 
@@ -471,16 +401,6 @@ export function AISettingsPanel({
           <div>
             <dt>AI 服务</dt>
             <dd>{saved ? `${aiServiceLabel(settings)} · ${settings.externalTrust === "trusted" ? "已确认敏感内容授权" : "未确认敏感内容授权"}` : "尚未保存"}</dd>
-          </div>
-          <div>
-            <dt>部署 / 配置模式</dt>
-            <dd>
-              {deploymentMode === "cloud"
-                ? "云端部署 · 云端模式（锁定）"
-                : configurationMode === "local"
-                  ? "本地部署 · 本地模式"
-                  : "本地部署 · 云端模式"}
-            </dd>
           </div>
           <div>
             <dt>凭据</dt>
@@ -538,68 +458,8 @@ export function AISettingsPanel({
       </section>
 
       <section className="ai-settings-card">
-        <h2>云端 / 本地模式</h2>
-        <div className="ai-settings-options">
-          <label>
-            <input
-              checked={configurationMode === "cloud"}
-              disabled={deploymentMode === "cloud"}
-              name="configuration-mode"
-              onChange={() => chooseConfigurationMode("cloud")}
-              type="radio"
-            />
-            <span>
-              <strong>云端模式</strong>
-              <small>
-                只显示云端直连预设与自定义 API。
-                {deploymentMode === "cloud"
-                  ? "当前是云端部署，此模式已锁定；CC-Switch 仅本地部署可用，服务端也会拒绝云端 CC-Switch 请求。"
-                  : "本地部署也可以切换到此视图，只使用云端直连服务。"}
-              </small>
-            </span>
-          </label>
-          {deploymentMode === "local" ? (
-            <label>
-              <input
-                checked={configurationMode === "local"}
-                name="configuration-mode"
-                onChange={() => chooseConfigurationMode("local")}
-                type="radio"
-              />
-              <span>
-                <strong>本地模式</strong>
-                <small>显示并使用本机 CC-Switch，适用于开源项目本地部署。</small>
-              </span>
-            </label>
-          ) : null}
-        </div>
-        {cloudCCSwitchMigration ? (
-          <p className="ai-settings-note" role="alert">
-            旧配置选择了 CC-Switch。云端模式不会检测或调用它；请在下方改选
-            OpenAI、DeepSeek 或自定义 API 并保存。改选前，外部 AI 会被阻断，本地处理仍可使用。
-          </p>
-        ) : null}
-      </section>
-
-      <section className="ai-settings-card">
         <h2>AI 服务</h2>
         <div className="ai-settings-options">
-          {configurationMode === "local" ? (
-          <label>
-            <input
-              checked={choice === "ccswitch"}
-              name="ai-service"
-              onChange={() => chooseService("ccswitch")}
-              type="radio"
-            />
-            <span>
-              <strong>CC-Switch（跟随当前供应商）</strong>
-              <small>使用本机 CC-Switch 当前路由。</small>
-            </span>
-          </label>
-          ) : null}
-          {configurationMode === "cloud" ? (
-            <>
           <label>
             <input
               checked={choice === "openai"}
@@ -633,110 +493,10 @@ export function AISettingsPanel({
             />
             <span>
               <strong>自定义 API</strong>
-              <small>填写显示名称、协议、HTTPS 公网 Base URL、模型和 Key。API 提供者为第三方，请妥善使用。</small>
+              <small>填写显示名称、上游格式、HTTPS 公网请求地址、模型和 Key。API 提供者为第三方，请妥善使用。</small>
             </span>
           </label>
-            </>
-          ) : null}
         </div>
-
-        {choice === "ccswitch" && configurationMode === "local" ? (
-          <div className="ai-settings-fields">
-            <div
-              aria-live="polite"
-              className={`connection-check is-${connection.phase}`}
-              role="status"
-            >
-              {connection.phase === "checking" || connection.phase === "testing" ? (
-                <LoaderCircle className="processing-spinner" size={19} />
-              ) : connection.phase === "reachable" || connection.phase === "ready" ? (
-                <CircleCheck size={19} />
-              ) : (
-                <CircleAlert size={19} />
-              )}
-              <div>
-                <strong>
-                  {connection.phase === "ready"
-                    ? "模型测试通过"
-                    : connection.phase === "reachable"
-                      ? "CC-Switch 路由可用"
-                      : connection.phase === "error"
-                        ? "CC-Switch 暂不可用"
-                        : "CC-Switch 检测"}
-                </strong>
-                <p>{connection.message}</p>
-                {connection.stages?.length ? (
-                  <ol className="connection-test-stages">
-                    {connection.stages.map((stage, index) => (
-                      <li className={`is-${stage.status}`} key={stage.id}>
-                        <span>{index + 1}. {stage.label}</span>
-                        <small>{stage.message}</small>
-                      </li>
-                    ))}
-                  </ol>
-                ) : null}
-              </div>
-            </div>
-            <button
-              className="button button-quiet connection-test-button"
-              disabled={isTesting || connection.phase === "checking"}
-              onClick={testConnection}
-              type="button"
-            >
-              {isTesting ? (
-                <LoaderCircle className="processing-spinner" size={16} />
-              ) : (
-                <PlugZap size={16} />
-              )}
-              {isTesting ? "正在三层测试" : "三层测试"}
-            </button>
-            <details className="connection-advanced">
-              <summary>连接细节（通常无需修改）</summary>
-              <div>
-                <label className="credential-field">
-                  <span>CC-Switch 地址</span>
-                  <input
-                    aria-label="CC-Switch 地址"
-                    onChange={(event) =>
-                      update({ ccSwitchBaseURL: event.target.value })
-                    }
-                    placeholder={DEFAULT_CC_SWITCH_BASE_URL}
-                    type="url"
-                    value={settings.ccSwitchBaseURL}
-                  />
-                </label>
-                <label className="credential-field">
-                  <span>模型路由名</span>
-                  <input
-                    aria-label="CC-Switch 模型路由名"
-                    onChange={(event) =>
-                      update({ ccSwitchCodexModel: event.target.value })
-                    }
-                    placeholder="claude-sonnet-4-5"
-                    value={settings.ccSwitchCodexModel}
-                  />
-                </label>
-                <label className="credential-field">
-                  <span>代理令牌（一般留空）</span>
-                  <input
-                    aria-label="CC-Switch 代理令牌"
-                    autoComplete="off"
-                    onChange={(event) =>
-                      update({ ccSwitchToken: event.target.value })
-                    }
-                    placeholder={
-                      saved?.ccSwitchToken
-                        ? "已保存（不回显）；留空保留"
-                        : "不要填写供应商的 OAuth token"
-                    }
-                    type="password"
-                    value={settings.ccSwitchToken}
-                  />
-                </label>
-              </div>
-            </details>
-          </div>
-        ) : null}
 
         {choice === "openai" ? (
           <div className="ai-settings-fields">
@@ -815,9 +575,9 @@ export function AISettingsPanel({
               />
             </label>
             <label className="credential-field">
-              <span>协议</span>
+              <span>上游格式</span>
               <select
-                aria-label="自定义 API 协议"
+                aria-label="自定义 API 上游格式"
                 onChange={(event) =>
                   update({
                     customProtocol: event.target.value as CustomAIProtocol,
@@ -833,9 +593,9 @@ export function AISettingsPanel({
               </select>
             </label>
             <label className="credential-field">
-              <span>Base URL</span>
+              <span>请求地址</span>
               <input
-                aria-label="自定义 API Base URL"
+                aria-label="自定义 API 请求地址"
                 autoComplete="off"
                 inputMode="url"
                 onChange={(event) =>
@@ -849,17 +609,31 @@ export function AISettingsPanel({
                 只允许 HTTPS 公网地址；拒绝 localhost、私网、link-local、云元数据地址、URL 账号密码、查询参数和锚点。服务端还会校验 DNS 解析结果并拒绝重定向。
               </small>
             </label>
-            <label className="credential-field">
-              <span>模型</span>
-              <input
-                aria-label="自定义 API 模型"
-                onChange={(event) =>
-                  update({ customModel: event.target.value })
-                }
-                placeholder="填写服务商提供的模型 ID"
-                value={settings.customModel}
-              />
-            </label>
+            <div className="custom-api-actions">
+              <button
+                className="button button-quiet"
+                disabled={checkingCustomAddress}
+                onClick={() => void checkCustomAddress()}
+                type="button"
+              >
+                {checkingCustomAddress ? <LoaderCircle className="processing-spinner" size={16} /> : <PlugZap size={16} />}
+                {checkingCustomAddress ? "正在检查地址" : "检查地址"}
+              </button>
+              <button
+                className="button button-quiet"
+                disabled={fetchingCustomModels}
+                onClick={() => void fetchCustomModels()}
+                type="button"
+              >
+                {fetchingCustomModels ? <LoaderCircle className="processing-spinner" size={16} /> : <Bot size={16} />}
+                {fetchingCustomModels ? "正在获取模型" : "获取模型列表"}
+              </button>
+            </div>
+            {customAddressStatus.message ? (
+              <p aria-live="polite" className={`ai-settings-status is-${customAddressStatus.kind}`} role="status">
+                {customAddressStatus.message}
+              </p>
+            ) : null}
             <label className="credential-field">
               <span>API Key</span>
               <input
@@ -875,9 +649,39 @@ export function AISettingsPanel({
                 value={settings.customKey}
               />
             </label>
-            {renderCloudThreeLayerTest()}
+            <label className="credential-field">
+              <span>模型</span>
+              {customModels.length > 0 ? (
+                <select
+                  aria-label="自定义 API 模型"
+                  onChange={(event) => update({ customModel: event.target.value })}
+                  value={settings.customModel}
+                >
+                  {settings.customModel && !customModels.includes(settings.customModel) ? (
+                    <option value={settings.customModel}>{settings.customModel}（当前填写）</option>
+                  ) : null}
+                  {customModels.map((model) => (
+                    <option key={model} value={model}>{model}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  aria-label="自定义 API 模型"
+                  onChange={(event) =>
+                    update({ customModel: event.target.value })
+                  }
+                  placeholder="获取模型列表后选择，或手动填写模型 ID"
+                  value={settings.customModel}
+                />
+              )}
+            </label>
+            {customModelStatus.message ? (
+              <p aria-live="polite" className={`ai-settings-status is-${customModelStatus.kind}`} role="status">
+                {customModelStatus.message}
+              </p>
+            ) : null}
             <p className="ai-settings-note">
-              API 提供者为第三方，请妥善使用；敏感个人知识默认不会发送，只有你明确确认敏感内容授权后，每次运行仍需确认目的地。
+              地址检查与模型获取分开执行，不再发送模型最小交互。API 提供者为第三方，请妥善使用；敏感个人知识默认不会发送，只有你明确确认敏感内容授权后，每次运行仍需确认目的地。
             </p>
           </div>
         ) : null}
@@ -904,31 +708,12 @@ export function AISettingsPanel({
         <p className="ai-settings-note">
           个人知识库默认按敏感内容处理，保存时不会自动外发。API 提供者为第三方，请妥善使用；本地处理不发送记录，外部 AI 每次运行前都会显示目的地并要求确认。
         </p>
-        <div className="ai-settings-options">
-          <label>
-            <input
-              checked={settings.externalTrust === "untrusted_relay"}
-              name="external-trust"
-              onChange={() => update({ externalTrust: "untrusted_relay" })}
-              type="radio"
-            />
-            <span>
-              <strong>未确认敏感内容授权（默认）</strong>
-              <small>不向第三方 API 发送个人知识库内容，只能本地处理。CC-Switch 当前供应商可能变化，未确认前按此处理。</small>
-            </span>
-          </label>
-          <label>
-            <input
-              checked={settings.externalTrust === "trusted"}
-              name="external-trust"
-              onChange={() => update({ externalTrust: "trusted" })}
-              type="radio"
-            />
-            <span>
-              <strong>已确认敏感内容授权</strong>
-              <small>仅当你确认可以向当前第三方 API 发送个人知识库内容时选择；每次外部 AI 运行前仍需确认目的地。</small>
-            </span>
-          </label>
+        <div className="connection-check" role="note">
+          <CircleAlert size={19} />
+          <div>
+            <strong>{settings.externalTrust === "trusted" ? "已确认敏感内容授权" : "未确认敏感内容授权（默认）"}</strong>
+            <p>{settings.externalTrust === "trusted" ? "外部 AI 每次运行前仍会显示目的地并要求确认。" : "不向第三方 API 发送个人知识库内容，只能本地处理。"}</p>
+          </div>
         </div>
       </section>
 
@@ -955,14 +740,6 @@ export function AISettingsPanel({
             <dt>主题综合</dt>
             <dd>当前主题的记录、主张与人工结论快照发送到所选 AI 服务。</dd>
           </div>
-          {deploymentMode === "local" ? (
-          <div>
-            <dt>CC-Switch 检测 / 模型测试</dt>
-            <dd>
-              检测只检查本机路由；模型测试发送固定测试内容，不发送记录。费用或额度由所选服务决定，KnowTrace 无法确认；失败后重试会发起新请求，可能再次产生费用或消耗额度。
-            </dd>
-          </div>
-          ) : null}
         </dl>
       </section>
 
@@ -997,7 +774,7 @@ export function AISettingsPanel({
       <section className="ai-settings-danger">
         <div>
           <h2>清除当前标签页配置</h2>
-          <p>只清除这里保存的服务选择与凭据，不改变{deploymentMode === "local" ? " CC-Switch、" : ""}服务端配置、账户或订阅。</p>
+          <p>只清除这里保存的服务选择与凭据，不改变服务端配置、账户或订阅。</p>
         </div>
         {confirmClear ? (
           <div className="button-row">
@@ -1031,24 +808,19 @@ export function AISettingsPanel({
   );
 }
 
-export function AISettingsAccountLink({
-  deploymentMode = "local",
-}: {
-  deploymentMode?: AIDeploymentMode;
-}) {
+export function AISettingsAccountLink(
+  _props: { deploymentMode?: AIDeploymentMode } = {},
+) {
+  void _props;
   const { settings } = useSavedAISettings();
-  const cloudMigration =
-    deploymentMode === "cloud" && settingsUseCCSwitch(settings);
   return (
     <section className="account-ai-settings" aria-label="AI 配置">
       <div>
         <strong>AI 配置</strong>
         <span>
-          {cloudMigration
-            ? "旧配置为 CC-Switch，云端模式不可用，请改选云端服务"
-            : settings
-              ? `${settings.defaultProcessing === "ai" ? aiServiceLabel(settings) : "仅本地处理"} · 当前浏览器标签页`
-              : "尚未保存 · 本地处理可直接使用"}
+          {settings
+            ? `${settings.defaultProcessing === "ai" ? aiServiceLabel(settings) : "仅本地处理"} · 当前浏览器标签页`
+            : "尚未保存 · 本地处理可直接使用"}
         </span>
       </div>
       <a className="button button-quiet" href="/ai-settings">

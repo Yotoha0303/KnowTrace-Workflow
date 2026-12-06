@@ -12,6 +12,8 @@ import {
   testCCSwitchCurrentProviderSchema,
   testCCSwitchCodexOAuthSchema,
   testAIThreeLayerSchema,
+  fetchCustomAIModelsSchema,
+  checkCustomAIAddressSchema,
 } from "@/features/ai-processing/schema";
 import {
   detectCCSwitch,
@@ -19,6 +21,8 @@ import {
   testCCSwitchCodexOAuth,
   testCCSwitchThreeLayer,
   testAIThreeLayer,
+  fetchCustomAIModels,
+  checkCustomAIAddress,
 } from "@/features/ai-processing/connection-check";
 import {
   auditClaim,
@@ -295,6 +299,14 @@ export async function testCCSwitchThreeLayerAction(raw: unknown) {
 
 export async function testAIThreeLayerAction(raw: unknown) {
   return runAction(testAIThreeLayerSchema, raw, (input) => testAIThreeLayer(input));
+}
+
+export async function checkCustomAIAddressAction(raw: unknown) {
+  return runAction(checkCustomAIAddressSchema, raw, (input) => checkCustomAIAddress(input));
+}
+
+export async function fetchCustomAIModelsAction(raw: unknown) {
+  return runAction(fetchCustomAIModelsSchema, raw, (input) => fetchCustomAIModels(input));
 }
 
 export async function transitionClaimAction(raw: unknown) {

@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AISettingsPanel } from "./ai-settings-panel";
-import { detectCCSwitchAction, testAIThreeLayerAction, testCCSwitchThreeLayerAction } from "@/app/actions";
+import { checkCustomAIAddressAction, fetchCustomAIModelsAction } from "@/app/actions";
 
 import {
   aiServiceLabel,
@@ -20,6 +20,14 @@ import {
 } from "./ai-settings-store";
 
 vi.mock("@/app/actions", () => ({
+  checkCustomAIAddressAction: vi.fn(async () => ({
+    ok: true,
+    data: { reachable: true, status: 200, latencyMs: 12, message: "请求地址可访问（HTTP 200，12ms）。" },
+  })),
+  fetchCustomAIModelsAction: vi.fn(async () => ({
+    ok: true,
+    data: { models: ["claude-fable-5.2", "fixture-model"], latencyMs: 18 },
+  })),
   detectCCSwitchAction: vi.fn(async () => ({
     ok: true,
     data: { directMessagesCompatible: true, routeActive: true },
@@ -141,14 +149,22 @@ describe("unified AI settings panel", () => {
     expect(screen.getByText("当前已选择AI 服务。")).toBeTruthy();
   });
 
-  it("runs the three-layer test for a custom API", async () => {
+  it("checks custom address and fetches selectable models separately", async () => {
     render(<AISettingsPanel deploymentMode="cloud" />);
     fireEvent.click(screen.getByText("自定义 API").closest("label")!);
     fireEvent.change(screen.getByLabelText("自定义 API Key"), { target: { value: "fixture-key" } });
-    fireEvent.click(screen.getByRole("button", { name: "三层测试" }));
-    await waitFor(() => expect(testAIThreeLayerAction).toHaveBeenCalled());
-    expect(await screen.findByText("三层测试通过")).toBeTruthy();
-    expect(screen.getByText(/2\. 模型获取/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "三层测试" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "检查地址" }));
+    await waitFor(() => expect(checkCustomAIAddressAction).toHaveBeenCalled());
+    expect(await screen.findByText(/请求地址可访问/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "获取模型列表" }));
+    await waitFor(() => expect(fetchCustomAIModelsAction).toHaveBeenCalled());
+    expect(await screen.findByText(/已获取 2 个模型/)).toBeTruthy();
+    const modelSelect = screen.getByLabelText("自定义 API 模型") as HTMLSelectElement;
+    expect(modelSelect.tagName).toBe("SELECT");
+    fireEvent.change(modelSelect, { target: { value: "fixture-model" } });
+    expect(modelSelect.value).toBe("fixture-model");
+    expect(screen.getByText(/不再发送模型最小交互/)).toBeTruthy();
   });
 
   it("keeps the draft and reports an explicit save failure", () => {
@@ -214,8 +230,7 @@ describe("custom API and deployment modes", () => {
     ).toBe("");
   });
 
-  it("locks cloud deployments to cloud mode, hides CC-Switch, and prompts migration", async () => {
-    vi.mocked(detectCCSwitchAction).mockClear();
+  it("shows only preset and custom AI services without mode or CC-Switch detection", () => {
     window.sessionStorage.setItem(
       "knowtrace.ai-credentials.v1",
       JSON.stringify({
@@ -223,57 +238,27 @@ describe("custom API and deployment modes", () => {
         provider: "openai",
         configurationMode: "local",
         openAIConnectionMode: "ccswitch_auto",
+        defaultProcessing: "local",
       }),
     );
     render(<AISettingsPanel deploymentMode="cloud" />);
 
-    expect(screen.getByText(/云端部署 · 云端模式（锁定）/)).toBeTruthy();
-    expect(screen.queryByLabelText(/CC-Switch（跟随当前供应商）/)).toBeNull();
-    expect(screen.queryByLabelText(/本地模式/)).toBeNull();
-    expect(screen.getByText(/旧配置选择了 CC-Switch/)).toBeTruthy();
-    expect(detectCCSwitchAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByText("本地处理").find((element) => element.tagName === "STRONG")!.closest("label")!);
+    expect(screen.queryByText("云端 / 本地模式")).toBeNull();
+    expect(screen.queryByText(/CC-Switch/)).toBeNull();
+    expect(screen.getAllByLabelText(/OpenAI API Key/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(/DeepSeek/)).toBeTruthy();
+    expect(screen.getByLabelText(/填写显示名称/)).toBeTruthy();
+    expect(screen.getByRole("note")).toBeTruthy();
+    expect(screen.queryByLabelText(/未确认敏感内容授权（默认）/)).toBeNull();
+    expect(screen.queryByLabelText(/已确认敏感内容授权/)).toBeNull();
 
     fireEvent.click(screen.getByLabelText(/填写显示名称/));
     expect(screen.getByLabelText("自定义 API 显示名称")).toBeTruthy();
-    expect(screen.getByLabelText("自定义 API 协议")).toBeTruthy();
-    expect(screen.getByLabelText("自定义 API Base URL")).toBeTruthy();
+    expect(screen.getByLabelText("自定义 API 上游格式")).toBeTruthy();
+    expect(screen.getByLabelText("自定义 API 请求地址")).toBeTruthy();
     expect(screen.getByLabelText("自定义 API 模型")).toBeTruthy();
     expect(screen.getByLabelText("自定义 API Key")).toBeTruthy();
     expect(screen.getAllByText(/API 提供者为第三方，请妥善使用/).length).toBeGreaterThan(0);
-  });
-
-  it("keeps CC-Switch detection and three-layer test visible for inconsistent local settings", async () => {
-    vi.mocked(detectCCSwitchAction).mockClear();
-    window.sessionStorage.setItem(
-      "knowtrace.ai-credentials.v1",
-      JSON.stringify({
-        ...defaultAISettings,
-        provider: "custom",
-        configurationMode: "local",
-        openAIConnectionMode: "api_key",
-      }),
-    );
-    render(<AISettingsPanel deploymentMode="local" />);
-
-    const ccSwitch = screen.getByLabelText(/CC-Switch（跟随当前供应商）/) as HTMLInputElement;
-    expect(ccSwitch.checked).toBe(true);
-    expect(screen.getByRole("button", { name: "三层测试" })).toBeTruthy();
-    await waitFor(() => expect(detectCCSwitchAction).toHaveBeenCalled());
-
-    fireEvent.click(screen.getByRole("button", { name: "三层测试" }));
-    await waitFor(() => expect(testCCSwitchThreeLayerAction).toHaveBeenCalled());
-    expect(await screen.findByText(/1\. 连接检测/)).toBeTruthy();
-    expect(screen.getByText(/2\. 路由识别/)).toBeTruthy();
-    expect(screen.getByText(/3\. 模型响应/)).toBeTruthy();
-  });
-
-  it("allows local deployments to switch between local and cloud views", () => {
-    render(<AISettingsPanel deploymentMode="local" />);
-    expect(screen.getByLabelText(/CC-Switch（跟随当前供应商）/)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/只显示云端直连预设/));
-    expect(screen.queryByLabelText(/CC-Switch（跟随当前供应商）/)).toBeNull();
-    expect(screen.getByLabelText(/填写显示名称/)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/显示并使用本机 CC-Switch/));
-    expect(screen.getByLabelText(/CC-Switch（跟随当前供应商）/)).toBeTruthy();
   });
 });

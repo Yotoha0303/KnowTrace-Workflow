@@ -158,6 +158,27 @@ export const testCCSwitchCurrentProviderSchema = ccSwitchConnectionBaseSchema.ex
   model: aiModelSchema,
 });
 
+const customAIBaseURLSchema = z.string().trim().min(1).max(500).transform((value, context) => {
+  try {
+    return normalizeCustomAIBaseURL(value);
+  } catch {
+    context.addIssue({ code: "custom", message: "自定义 API 请求地址无效或不允许。" });
+    return z.NEVER;
+  }
+});
+
+export const checkCustomAIAddressSchema = z.object({
+  protocol: z.enum(CUSTOM_AI_PROTOCOLS),
+  baseURL: customAIBaseURLSchema,
+  apiKey: z.string().trim().max(500).optional().default(""),
+});
+
+export const fetchCustomAIModelsSchema = z.object({
+  protocol: z.enum(CUSTOM_AI_PROTOCOLS),
+  baseURL: customAIBaseURLSchema,
+  apiKey: z.string().trim().min(1).max(500),
+});
+
 export const testAIThreeLayerSchema = z.discriminatedUnion("provider", [
   z.object({
     provider: z.literal("openai"),
@@ -173,14 +194,7 @@ export const testAIThreeLayerSchema = z.discriminatedUnion("provider", [
     provider: z.literal("custom"),
     displayName: z.string().trim().min(1).max(80),
     protocol: z.enum(CUSTOM_AI_PROTOCOLS),
-    baseURL: z.string().trim().min(1).max(500).transform((value, context) => {
-      try {
-        return normalizeCustomAIBaseURL(value);
-      } catch {
-        context.addIssue({ code: "custom", message: "自定义 API Base URL 无效或不允许。" });
-        return z.NEVER;
-      }
-    }),
+    baseURL: customAIBaseURLSchema,
     apiKey: z.string().trim().min(1).max(500),
     model: z.string().trim().min(1).max(200),
   }),

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { detectCCSwitch, resolveCCSwitchRoute, testAIThreeLayer } from "./connection-check";
+import { checkCustomAIAddress, detectCCSwitch, fetchCustomAIModels, resolveCCSwitchRoute, testAIThreeLayer } from "./connection-check";
 
 const originalMode = process.env.KNOWTRACE_DEPLOYMENT_MODE;
 
@@ -70,5 +70,31 @@ describe("cloud/custom three-layer test", () => {
       "模型最小交互",
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+
+describe("custom API split checks", () => {
+  it("checks address accessibility separately without model interaction", async () => {
+    const fetchMock = vi.fn(async (...args: [RequestInfo | URL]) => { void args; return new Response(null, { status: 401 }); });
+    const result = await checkCustomAIAddress(
+      { protocol: "anthropic_messages", baseURL: "https://api.example.com/v1", apiKey: "fixture-key" },
+      { fetchFunction: fetchMock, lookupFunction: async () => [{ address: "93.184.216.34", family: 4 }] },
+    );
+    expect(result.reachable).toBe(true);
+    expect(result.status).toBe(401);
+    expect(result.message).toContain("请求地址可访问");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0]).endsWith("/models")).toBe(true);
+  });
+
+  it("fetches selectable models separately", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ data: [{ id: "model-a" }, { id: "model-b" }, { id: "model-a" }] }));
+    const result = await fetchCustomAIModels(
+      { protocol: "anthropic_messages", baseURL: "https://api.example.com/v1", apiKey: "fixture-key" },
+      { fetchFunction: fetchMock, lookupFunction: async () => [{ address: "93.184.216.34", family: 4 }] },
+    );
+    expect(result.models).toEqual(["model-a", "model-b"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
