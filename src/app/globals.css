@@ -1521,6 +1521,10 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
   border-radius: 10px;
   cursor: pointer;
 }
+.ai-settings-options label { transition: background-color .15s ease, border-color .15s ease, transform .15s ease; }
+.ai-settings-options label:hover { border-color: var(--accent); }
+.ai-settings-options label:active { transform: translateY(1px); }
+.ai-settings-options label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ai-settings-options label:has(input:checked) { background: var(--active-bg); border-color: var(--accent); }
 .ai-settings-options input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); }
 .ai-settings-options strong, .ai-settings-options small { display: block; }

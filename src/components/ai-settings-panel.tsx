@@ -74,6 +74,7 @@ export function AISettingsPanel({
   const [draft, setDraft] = useState<AISettings | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle", message: "" });
   const [confirmClear, setConfirmClear] = useState(false);
+  const [defaultProcessingNotice, setDefaultProcessingNotice] = useState("");
   const [connection, setConnection] = useState<ConnectionStatus>({
     phase: "idle",
     message: "尚未检测。",
@@ -160,6 +161,16 @@ export function AISettingsPanel({
     ) {
       setConnection({ phase: "idle", message: "配置已变化，等待重新检测。" });
     }
+  }
+
+  function chooseDefaultProcessing(next: AISettings["defaultProcessing"]) {
+    const label = next === "ai" ? "AI 服务" : "本地处理";
+    if (settings.defaultProcessing === next) {
+      setDefaultProcessingNotice(`当前已选择${label}。`);
+      return;
+    }
+    update({ defaultProcessing: next });
+    setDefaultProcessingNotice(`已切换为${label}，点击页面下方“保存配置”后生效。`);
   }
 
   function chooseService(next: ServiceChoice) {
@@ -385,7 +396,8 @@ export function AISettingsPanel({
             <input
               checked={settings.defaultProcessing === "local"}
               name="default-processing"
-              onChange={() => update({ defaultProcessing: "local" })}
+              onChange={() => chooseDefaultProcessing("local")}
+              onClick={() => chooseDefaultProcessing("local")}
               type="radio"
             />
             <span>
@@ -397,7 +409,8 @@ export function AISettingsPanel({
             <input
               checked={settings.defaultProcessing === "ai"}
               name="default-processing"
-              onChange={() => update({ defaultProcessing: "ai" })}
+              onChange={() => chooseDefaultProcessing("ai")}
+              onClick={() => chooseDefaultProcessing("ai")}
               type="radio"
             />
             <span>
@@ -406,6 +419,11 @@ export function AISettingsPanel({
             </span>
           </label>
         </div>
+        {defaultProcessingNotice ? (
+          <p aria-live="polite" className="ai-settings-note">
+            {defaultProcessingNotice}
+          </p>
+        ) : null}
       </section>
 
       <section className="ai-settings-card">

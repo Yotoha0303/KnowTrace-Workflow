@@ -121,6 +121,14 @@ describe("unified AI settings panel", () => {
     expect(screen.getByText(/配置只适用于当前标签页/)).toBeTruthy();
   });
 
+  it("gives immediate feedback when choosing the default processing mode", () => {
+    render(<AISettingsPanel />);
+    fireEvent.click(screen.getByLabelText(/AI 服务/));
+    expect(screen.getByText(/已切换为AI 服务.*保存配置.*生效/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/AI 服务/));
+    expect(screen.getByText("当前已选择AI 服务。")).toBeTruthy();
+  });
+
   it("keeps the draft and reports an explicit save failure", () => {
     render(<AISettingsPanel />);
     fireEvent.click(screen.getByLabelText(/AI 服务/));
