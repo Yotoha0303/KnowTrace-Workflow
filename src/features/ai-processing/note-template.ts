@@ -10,7 +10,7 @@ export const NOTE_TEMPLATE_LABELS: Record<NoteTemplateType, string> = {
   moc: "03-专题总览MOC模板",
 };
 
-const SEMANTIC_UNIT_LABELS: Record<AISuggestionPayload["semantic_units"][number]["type"], string> = {
+export const SEMANTIC_UNIT_LABELS: Record<AISuggestionPayload["semantic_units"][number]["type"], string> = {
   topic: "主题",
   concept: "概念",
   goal: "目标",

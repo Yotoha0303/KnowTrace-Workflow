@@ -47,7 +47,10 @@ import {
   mapSuggestionStatus,
 } from "@/features/virtual-team/roles";
 import { applySelectedContentSuggestions } from "@/features/ai-processing/content-edits";
-import { buildStructuredNotePreview } from "@/features/ai-processing/note-template";
+import {
+  buildStructuredNotePreview,
+  SEMANTIC_UNIT_LABELS,
+} from "@/features/ai-processing/note-template";
 import type { CaptureDetailDTO, CategoryDTO } from "@/features/capture/queries";
 import { CONTENT_TYPE_LABELS, CONTENT_TYPES, type ContentType } from "@/features/capture/schema";
 
@@ -175,6 +178,16 @@ export function AIReviewPanel({
     [categories],
   );
   const isBusy = processing || auditingClaimId !== null || isPending;
+  const visibleQualityFlags = payload
+    ? [...new Map(
+        payload.quality_flags
+          .filter(
+            (flag) =>
+              !/来源记录 ID|原始记录保持不变|未自动合并结论/.test(flag.message),
+          )
+          .map((flag) => [flag.message, flag] as const),
+      ).values()]
+    : [];
   const structuredNote = payload
     ? buildStructuredNotePreview({
         payload,
@@ -619,7 +632,7 @@ export function AIReviewPanel({
             <ShieldCheck size={18} />
             <p><strong>等待你的决定</strong><br />下列内容只是派生层建议；接受后才会写入记录。</p>
             <p className="derived-layer-meta">
-              角色：整理员 + 审计员 · 来源记录：{capture.id} · 处理：{pendingRun?.provider === "mock" ? "本地处理" : pendingRun?.model || "AI 模型"} · 生成：{pendingSuggestion.createdAt} · 状态：{DERIVED_LAYER_STATUS_LABELS[mapSuggestionStatus(pendingSuggestion.status)]}
+              处理：{pendingRun?.provider === "mock" ? "本地处理" : pendingRun?.model || "AI 模型"} · 生成：{pendingSuggestion.createdAt} · 状态：{DERIVED_LAYER_STATUS_LABELS[mapSuggestionStatus(pendingSuggestion.status)]}
             </p>
           </div>
           <label className="field">
@@ -632,11 +645,6 @@ export function AIReviewPanel({
               {CONTENT_TYPES.map((type) => <option key={type} value={type}>{CONTENT_TYPE_LABELS[type]}</option>)}
             </select>
           </label>
-          <div className="suggestion-block">
-            <h3>摘要</h3>
-            <p>{payload!.summary}</p>
-          </div>
-
           {structuredNote ? (
             <div className="suggestion-block structured-note-block">
               <h3>结构化模板与规范名称</h3>
@@ -661,7 +669,7 @@ export function AIReviewPanel({
 
           {(payload!.existing_category_candidates.length > 0 || payload!.new_category_candidates.length > 0) ? (
             <div className="suggestion-block">
-              <h3>分类建议 · 最多 3 个</h3>
+              <h3>分类建议</h3>
               <p className="suggestion-help">已有分类默认选中；新分类最多 1 个且默认不选。再次接受会替换旧 AI 标签，手动标签不受影响。</p>
               <div className="review-options">
                 {payload!.existing_category_candidates.map((candidate) => (
@@ -680,8 +688,9 @@ export function AIReviewPanel({
             </div>
           ) : null}
 
+          {payload!.content_suggestions.length ? (
           <details className="suggestion-progressive">
-            <summary>查看原文修改建议</summary>
+            <summary>原文修改建议 · {payload!.content_suggestions.length} 条</summary>
           <div className="suggestion-block content-comparison-block">
             <div className="content-comparison-heading">
               <div>
@@ -702,7 +711,6 @@ export function AIReviewPanel({
             </div>
           </div>
 
-          {payload!.content_suggestions.length ? (
             <div className="suggestion-block content-suggestion-block">
               <h3>局部原文建议 · 默认不修改</h3>
               <p className="suggestion-help">逐条勾选需要应用的改动；未选择的原文保持不变，不会整篇覆盖。</p>
@@ -724,12 +732,11 @@ export function AIReviewPanel({
                 ))}
               </div>
             </div>
-          ) : null}
-
           </details>
+          ) : null}
           {payload!.claim_candidates.length ? (
             <details className="suggestion-progressive">
-              <summary>形成可引用结论时再用：查看主张候选</summary>
+              <summary>主张候选 · {payload!.claim_candidates.length} 条（默认不创建）</summary>
             <div className="suggestion-block claim-candidate-block">
               <h3>可证伪主张候选 · 默认不创建</h3>
               <p className="suggestion-help">
@@ -755,31 +762,41 @@ export function AIReviewPanel({
             </div>
             </details>
           ) : null}
-          <details className="suggestion-progressive">
-            <summary>查看语义片段与可继续追问</summary>
-          <div className="suggestion-block">
-            <h3>原文语义片段</h3>
-            <div className="semantic-list">
-              {payload!.semantic_units.map((unit, index) => (
-                <div key={`${unit.source_excerpt}-${index}`}>
-                  <span>{unit.type}</span>
-                  <p>{unit.content}</p>
-                  <blockquote>“{unit.source_excerpt}”</blockquote>
+          {payload!.semantic_units.length || payload!.open_questions.length ? (
+            <details className="suggestion-progressive">
+              <summary>依据与待追问</summary>
+              {payload!.semantic_units.length ? (
+                <div className="suggestion-block">
+                  <h3>原文依据</h3>
+                  <div className="semantic-list">
+                    {payload!.semantic_units.map((unit, index) => (
+                      <div key={`${unit.source_excerpt}-${index}`}>
+                        <span>{SEMANTIC_UNIT_LABELS[unit.type]}</span>
+                        <p>{unit.content}</p>
+                        {unit.source_excerpt !== unit.content ? (
+                          <blockquote>“{unit.source_excerpt}”</blockquote>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
                 </div>
+              ) : null}
+              {payload!.open_questions.length ? (
+                <div className="suggestion-block">
+                  <h3>待追问</h3>
+                  <ul>{payload!.open_questions.map((question) => <li key={question}>{question}</li>)}</ul>
+                </div>
+              ) : null}
+            </details>
+          ) : null}
+          {visibleQualityFlags.length ? (
+            <div className="suggestion-block">
+              <h3>需要注意</h3>
+              {visibleQualityFlags.map((flag) => (
+                <p className="quality-flag" key={flag.code}>{flag.message}</p>
               ))}
             </div>
-          </div>
-
-          {payload!.open_questions.length ? (
-            <div className="suggestion-block">
-              <h3>可继续追问</h3>
-              <ul>{payload!.open_questions.map((question) => <li key={question}>{question}</li>)}</ul>
-            </div>
           ) : null}
-          </details>
-          {payload!.quality_flags.map((flag) => (
-            <p className="quality-flag" key={flag.code}>{flag.message}</p>
-          ))}
 
           <div className="review-actions">
             <button className="button button-quiet" disabled={isBusy} onClick={() => decide("rejected")} type="button"><X size={16} /> 驳回</button>
