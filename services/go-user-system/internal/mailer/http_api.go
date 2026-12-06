@@ -5,9 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -41,11 +41,43 @@ func NewAPIMailer(config APIConfig) *APIMailer {
 	config.APIKey = strings.TrimSpace(config.APIKey)
 	config.From = strings.TrimSpace(config.From)
 	config.BaseURL = strings.TrimRight(strings.TrimSpace(config.BaseURL), "/")
-	client := config.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second}
+	if config.HTTPClient != nil {
+		*client = *config.HTTPClient
 	}
+	// api-key is not a standard Authorization header; never forward it through
+	// redirects or mistake a redirected GET response for an accepted email.
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &APIMailer{config: config, client: client}
+}
+
+func (m *APIMailer) failure(category string) *deliveryError {
+	provider := "unknown"
+	if m != nil {
+		provider = m.config.Provider
+	}
+	switch provider {
+	case "resend", "sendgrid", "brevo":
+	default:
+		provider = "unknown"
+	}
+	return &deliveryError{provider: provider, category: category}
+}
+
+func brevoErrorCode(body io.Reader) string {
+	var payload struct {
+		Code string `json:"code"`
+	}
+	if json.NewDecoder(io.LimitReader(body, 4096)).Decode(&payload) != nil {
+		return "unknown"
+	}
+	// Never log arbitrary JSON strings or the provider's human-readable message.
+	switch payload.Code {
+	case "invalid_parameter", "missing_parameter", "unauthorized", "permission_denied", "not_enough_credits", "account_under_validation", "duplicate_parameter", "document_not_found", "method_not_allowed", "out_of_range":
+		return payload.Code
+	default:
+		return "unknown"
+	}
 }
 
 func (m *APIMailer) Configured() bool {
@@ -126,23 +158,23 @@ func (m *APIMailer) payload(from *mail.Address, recipient *mail.Address, subject
 
 func (m *APIMailer) Send(ctx context.Context, to string, subject string, body string) error {
 	if !m.Configured() {
-		return errors.New("email api provider is not configured")
+		return m.failure("not_configured")
 	}
 	from, err := mail.ParseAddress(m.config.From)
 	if err != nil {
-		return errors.New("email api from address is invalid")
+		return m.failure("invalid_from")
 	}
 	recipient, err := mail.ParseAddress(to)
 	if err != nil {
-		return errors.New("email recipient is invalid")
+		return m.failure("invalid_recipient")
 	}
 	encoded, err := json.Marshal(m.payload(from, recipient, subject, body))
 	if err != nil {
-		return fmt.Errorf("encode %s email api request: %w", m.config.Provider, err)
+		return m.failure("encode")
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, m.endpoint(), bytes.NewReader(encoded))
 	if err != nil {
-		return fmt.Errorf("create %s email api request: %w", m.config.Provider, err)
+		return m.failure("request")
 	}
 	if m.config.Provider == "brevo" {
 		request.Header.Set("api-key", m.config.APIKey)
@@ -154,12 +186,26 @@ func (m *APIMailer) Send(ctx context.Context, to string, subject string, body st
 
 	response, err := m.client.Do(request)
 	if err != nil {
-		return fmt.Errorf("%s email api request failed: %w", m.config.Provider, err)
+		category := "network"
+		var netErr net.Error
+		switch {
+		case errors.Is(err, context.Canceled):
+			category = "canceled"
+		case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+			category = "timeout"
+		}
+		return m.failure(category)
 	}
 	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("%s email api returned status %d", m.config.Provider, response.StatusCode)
+		failure := m.failure("http")
+		failure.statusCode = response.StatusCode
+		failure.providerCode = "unknown"
+		if m.config.Provider == "brevo" {
+			failure.providerCode = brevoErrorCode(response.Body)
+		}
+		return failure
 	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 	return nil
 }

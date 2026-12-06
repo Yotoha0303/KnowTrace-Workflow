@@ -234,6 +234,7 @@ func run(deps appDeps) error {
 
 	logger := slog
 	build := buildinfo.Current()
+	logger.Info("email configuration", "email", cfg.Email)
 
 	tokenManager, err := deps.newTokenManager(
 		cfg.JWT.Secret,

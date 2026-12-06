@@ -81,11 +81,13 @@ func TestAPIMailerSendGrid(t *testing.T) {
 }
 
 func TestAPIMailerBrevo(t *testing.T) {
-	var gotPath, gotAPIKey, gotAuth, gotContentType string
+	var gotPath, gotAPIKey, gotAuth, gotContentType, gotMethod, gotAccept string
 	var payload map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		gotAPIKey = r.Header.Get("api-key")
+		gotMethod = r.Method
+		gotAccept = r.Header.Get("Accept")
 		gotAuth = r.Header.Get("Authorization")
 		gotContentType = r.Header.Get("Content-Type")
 		body, _ := io.ReadAll(r.Body)
@@ -96,11 +98,11 @@ func TestAPIMailerBrevo(t *testing.T) {
 	}))
 	defer server.Close()
 
-	mailer := NewAPIMailer(APIConfig{Provider: "brevo", APIKey: "test-key", From: "KnowTrace <no-reply@example.com>", BaseURL: server.URL})
+	mailer := NewAPIMailer(APIConfig{Provider: " BrEvO ", APIKey: " test-key \n", From: " KnowTrace <no-reply@example.com> ", BaseURL: server.URL})
 	if err := mailer.Send(context.Background(), "user@example.com", "Verify", "Open link\nNext"); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if gotPath != "/v3/smtp/email" || gotAPIKey != "test-key" || gotAuth != "" || gotContentType != "application/json" {
+	if gotPath != "/v3/smtp/email" || gotAPIKey != "test-key" || gotAuth != "" || gotContentType != "application/json" || gotMethod != http.MethodPost || gotAccept != "application/json" {
 		t.Fatalf("request = path %q api-key %q auth %q content-type %q", gotPath, gotAPIKey, gotAuth, gotContentType)
 	}
 	sender, ok := payload["sender"].(map[string]any)

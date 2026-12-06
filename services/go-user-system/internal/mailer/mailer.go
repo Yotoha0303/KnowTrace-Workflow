@@ -31,17 +31,19 @@ func (unconfiguredMailer) Send(context.Context, string, string, string) error {
 // SMTP behaviour when SMTP settings are present.
 func New(config Config) Mailer {
 	provider := strings.ToLower(strings.TrimSpace(config.Provider))
+	from := strings.TrimSpace(config.From)
+	if from == "" {
+		from = strings.TrimSpace(config.SMTP.From)
+	}
 	if provider == "" && (strings.TrimSpace(config.SMTP.Host) != "" || strings.TrimSpace(config.SMTP.Username) != "" || config.SMTP.Password != "" || strings.TrimSpace(config.SMTP.From) != "") {
 		provider = "smtp"
 	}
 	switch provider {
 	case "resend", "sendgrid", "brevo":
-		return NewAPIMailer(APIConfig{Provider: provider, APIKey: config.APIKey, From: config.From})
+		return NewAPIMailer(APIConfig{Provider: provider, APIKey: config.APIKey, From: from})
 	case "smtp":
 		smtpConfig := config.SMTP
-		if strings.TrimSpace(smtpConfig.From) == "" {
-			smtpConfig.From = config.From
-		}
+		smtpConfig.From = from
 		return NewSMTPMailer(smtpConfig)
 	default:
 		return unconfiguredMailer{}

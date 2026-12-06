@@ -575,10 +575,12 @@ func applyEnvOverrides(cfg *Config) error {
 	if v := os.Getenv("SMTP_HOST"); v != "" {
 		cfg.Email.SMTPHost = v
 	}
-	if v := os.Getenv("SMTP_PORT"); v != "" {
+	// An explicit API provider must not depend on unused legacy SMTP settings.
+	provider := cfg.Email.EffectiveProvider()
+	if v := os.Getenv("SMTP_PORT"); v != "" && (provider == "" || provider == "smtp") {
 		port, err := strconv.Atoi(v)
 		if err != nil {
-			return fmt.Errorf("invalid SMTP_PORT: %w", err)
+			return errors.New("invalid SMTP_PORT: expected an integer")
 		}
 		cfg.Email.SMTPPort = port
 	}

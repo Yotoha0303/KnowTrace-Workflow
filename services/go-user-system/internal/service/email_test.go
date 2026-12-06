@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,39 @@ import (
 
 	"gorm.io/gorm"
 )
+
+func TestSendEmailLinkStatusAndLogPrivacy(t *testing.T) {
+	for _, tc := range []struct {
+		name, status string
+		configured   bool
+		err          error
+	}{
+		{"sent", EmailDeliverySent, true, nil},
+		{"failed", EmailDeliveryFailed, true, errors.New("private-error-marker")},
+		{"not configured", EmailDeliveryNotConfigured, false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+			m := &fakeMailer{configured: tc.configured, err: tc.err}
+			s := NewUserServiceWithOptions(nil, UserServiceOptions{Mailer: m, PublicBaseURL: "https://knowtrace.example"})
+			status := s.sendEmailLink(context.Background(), "user@example.com", model.AuthEmailTokenPurposeVerify, "synthetic-token-marker")
+			if status != tc.status || (tc.configured && len(m.messages) != 1) || (!tc.configured && len(m.messages) != 0) {
+				t.Fatal("incorrect email delivery status or send count")
+			}
+			if tc.err != nil && !strings.Contains(output.String(), "email delivery failed") {
+				t.Fatal("missing delivery failure diagnostic")
+			}
+			for _, forbidden := range []string{"private-error-marker", "user@example.com", "synthetic-token-marker", "https://knowtrace.example"} {
+				if strings.Contains(output.String(), forbidden) {
+					t.Fatal("email failure log leaked a private value")
+				}
+			}
+		})
+	}
+}
 
 type fakeMailer struct {
 	configured bool

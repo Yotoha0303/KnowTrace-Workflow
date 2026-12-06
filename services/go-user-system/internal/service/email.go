@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go-user-system/internal/apperror"
+	"go-user-system/internal/mailer"
 	"go-user-system/internal/model"
 	"go-user-system/internal/request"
 	"go-user-system/internal/response"
@@ -162,7 +163,7 @@ func (s *UserService) sendEmailLink(ctx context.Context, email string, purpose s
 		body = fmt.Sprintf("你好，\n\n请在 1 小时内打开以下链接重置密码：\n%s\n\n重置后，其他设备需要重新登录。如果这不是你的操作，请忽略此邮件。\n", link)
 	}
 	if err := s.mailer.Send(ctx, email, subject, body); err != nil {
-		slog.ErrorContext(ctx, "email delivery failed", "purpose", purpose, "error", err)
+		slog.ErrorContext(ctx, "email delivery failed", "purpose", purpose, "error", mailer.FailureLogValue(err))
 		return EmailDeliveryFailed
 	}
 	return EmailDeliverySent
