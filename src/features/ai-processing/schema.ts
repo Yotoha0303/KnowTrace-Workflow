@@ -138,10 +138,7 @@ export function sensitiveRouteIssue(input: {
   if (!input.sensitiveDataRoute) {
     return "外部 AI 运行前必须明确目的地、敏感内容授权并由用户确认。";
   }
-  if (input.sensitiveDataRoute.trust === "untrusted_relay") {
-    return "个人知识库默认按敏感内容处理，当前未确认敏感内容授权；请改用本地处理，或在 AI 配置中确认后再运行。";
-  }
-  if (input.sensitiveDataRoute.trust !== "trusted" || !input.sensitiveDataRoute.confirmed) {
+  if (!input.sensitiveDataRoute.confirmed) {
     return "外部 AI 运行前必须确认本次发送目的地。";
   }
   return null;

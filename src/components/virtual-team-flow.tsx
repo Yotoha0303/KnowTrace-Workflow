@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import {
   evaluateSensitiveAIRoute,
   type AIRouteTrust,
@@ -40,24 +38,22 @@ export function SensitiveAIRouteGate({
       <p>
         个人知识库默认按敏感内容处理，保存时不会自动外发。本次目的地：{destinationLabel}。
         {trust === "untrusted_relay"
-          ? " API 提供者为第三方，请妥善使用；当前未确认敏感内容授权，已阻断发送。"
+          ? " API 提供者为第三方，请妥善使用；未勾选风险确认前，已阻断发送。"
           : " 已确认敏感内容授权，仍需每次运行前确认。"}
       </p>
-      {trust === "trusted" ? (
-        <label>
-          <input
-            checked={confirmed}
-            onChange={(event) => onConfirmedChange(event.target.checked)}
-            type="checkbox"
-          />
-          <span>我确认本次将内容发送到{destinationLabel}</span>
-        </label>
-      ) : (
-        <p>
-          请改用本地处理，或到 <Link href="/ai-settings">AI 配置</Link> 确认线路可信后再运行。
-        </p>
-      )}
-      {!evaluation.allowed && trust === "trusted" ? <p>{evaluation.reason}</p> : null}
+      <label>
+        <input
+          checked={confirmed}
+          onChange={(event) => onConfirmedChange(event.target.checked)}
+          type="checkbox"
+        />
+        <span>
+          {trust === "untrusted_relay"
+            ? `我已知道风险，确认本次将内容发送到${destinationLabel}`
+            : `我确认本次将内容发送到${destinationLabel}`}
+        </span>
+      </label>
+      {!evaluation.allowed ? <p>{evaluation.reason}</p> : null}
     </div>
   );
 }

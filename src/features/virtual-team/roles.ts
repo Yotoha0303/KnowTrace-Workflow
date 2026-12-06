@@ -162,10 +162,10 @@ export function evaluateSensitiveAIRoute(input: {
   if (input.trust === "local") {
     return { allowed: true, reason: "本地处理，不发送到外部 AI。" } as const;
   }
-  if (input.trust === "untrusted_relay") {
+  if (input.trust === "untrusted_relay" && !input.confirmed) {
     return {
       allowed: false,
-      reason: `个人知识库默认按敏感内容处理。${input.destinationLabel}为第三方 API，当前未确认敏感内容授权，已阻断发送；请改用本地处理，或在 AI 配置中确认后再运行。`,
+      reason: `个人知识库默认按敏感内容处理。${input.destinationLabel}为第三方 API；勾选“我已知道风险”并确认本次目的地后才能发送。`,
     } as const;
   }
   if (!input.confirmed) {
@@ -176,6 +176,9 @@ export function evaluateSensitiveAIRoute(input: {
   }
   return {
     allowed: true,
-    reason: `已确认本次发送到${input.destinationLabel}。`,
+    reason:
+      input.trust === "untrusted_relay"
+        ? `已确认知道风险，本次发送到${input.destinationLabel}。`
+        : `已确认本次发送到${input.destinationLabel}。`,
   } as const;
 }

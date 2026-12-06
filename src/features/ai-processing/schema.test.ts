@@ -203,7 +203,7 @@ describe("aiSuggestionPayloadSchema", () => {
     ).toBe(false);
   });
 
-  it("blocks sensitive content from untrusted relays and unconfirmed external routes", () => {
+  it("requires explicit risk confirmation for untrusted relays and external routes", () => {
     const base = {
       captureId: "d92f5b20-52d0-4b3e-b9ad-3b1fd759bd6a",
       expectedCaptureVersion: 1,
@@ -215,7 +215,7 @@ describe("aiSuggestionPayloadSchema", () => {
         ...base,
         sensitiveDataRoute: {
           trust: "untrusted_relay",
-          confirmed: true,
+          confirmed: false,
           destinationLabel: "relay",
         },
       }).success,
@@ -285,7 +285,7 @@ describe("custom API provider schema", () => {
     }
   });
 
-  it("blocks custom routes by default through the sensitive gate", () => {
+  it("allows custom routes only after explicit per-run risk confirmation", () => {
     expect(
       organizeCaptureSchema.safeParse({
         ...base,
@@ -295,7 +295,7 @@ describe("custom API provider schema", () => {
           destinationLabel: "自定义 API（Example API · api.example.com）",
         },
       }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       organizeCaptureSchema.safeParse({
         ...base,

@@ -712,7 +712,7 @@ export function AISettingsPanel({
           <CircleAlert size={19} />
           <div>
             <strong>{settings.externalTrust === "trusted" ? "已确认敏感内容授权" : "未确认敏感内容授权（默认）"}</strong>
-            <p>{settings.externalTrust === "trusted" ? "外部 AI 每次运行前仍会显示目的地并要求确认。" : "不向第三方 API 发送个人知识库内容，只能本地处理。"}</p>
+            <p>{settings.externalTrust === "trusted" ? "外部 AI 每次运行前仍会显示目的地并要求确认。" : "默认阻断第三方 API；每次外部 AI 运行前，需在警告中勾选“我已知道风险”并确认本次目的地。"}</p>
           </div>
         </div>
       </section>
@@ -726,7 +726,7 @@ export function AISettingsPanel({
           </div>
           <div>
             <dt>敏感路由</dt>
-            <dd>未确认敏感内容授权时不会发送；已确认时也必须在每次运行前确认目的地。</dd>
+            <dd>未勾选风险确认时不会发送；每次运行前都必须确认本次目的地。</dd>
           </div>
           <div>
             <dt>AI 整理</dt>

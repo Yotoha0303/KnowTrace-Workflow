@@ -59,14 +59,21 @@ describe("virtual team roles", () => {
     ).toBe(false);
   });
 
-  it("blocks sensitive content from untrusted relays and requires per-run confirmation", () => {
+  it("requires explicit per-run risk confirmation for untrusted relays", () => {
+    expect(
+      evaluateSensitiveAIRoute({
+        destinationLabel: "中转服务",
+        trust: "untrusted_relay",
+        confirmed: false,
+      }).allowed,
+    ).toBe(false);
     expect(
       evaluateSensitiveAIRoute({
         destinationLabel: "中转服务",
         trust: "untrusted_relay",
         confirmed: true,
       }).allowed,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       evaluateSensitiveAIRoute({
         destinationLabel: "可信服务",
