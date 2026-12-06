@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { CONTENT_TYPES } from "@/features/capture/schema";
 
+import { NOTE_TEMPLATE_TYPES } from "./note-template";
 import {
   CUSTOM_AI_PROTOCOLS,
   normalizeCustomAIBaseURL,
@@ -210,6 +211,7 @@ export const aiSuggestionPayloadSchema = z.object({
   suggested_title: z.string().min(1).max(200),
   summary: z.string().min(1).max(800),
   content_type: z.enum(CONTENT_TYPES),
+  note_template: z.enum(NOTE_TEMPLATE_TYPES).optional(),
   existing_category_candidates: z
     .array(
       z.object({
@@ -293,6 +295,21 @@ export const aiSuggestionPayloadSchema = z.object({
 });
 
 export type AISuggestionPayload = z.infer<typeof aiSuggestionPayloadSchema>;
+
+// Generation-only compact contract. Stored payloads keep the wider schema above
+// so older suggestions remain readable; new model calls return less text.
+export const aiOrganizeGenerationSchema = aiSuggestionPayloadSchema.extend({
+  suggested_title: z.string().min(1).max(80),
+  summary: z.string().min(1).max(360),
+  note_template: z.enum(NOTE_TEMPLATE_TYPES),
+  existing_category_candidates: aiSuggestionPayloadSchema.shape.existing_category_candidates.max(3),
+  new_category_candidates: aiSuggestionPayloadSchema.shape.new_category_candidates.max(1),
+  content_suggestions: aiSuggestionPayloadSchema.shape.content_suggestions.refine((value) => value.length <= 3),
+  claim_candidates: aiSuggestionPayloadSchema.shape.claim_candidates.refine((value) => value.length <= 2),
+  semantic_units: aiSuggestionPayloadSchema.shape.semantic_units.max(6),
+  open_questions: aiSuggestionPayloadSchema.shape.open_questions.max(3),
+  quality_flags: aiSuggestionPayloadSchema.shape.quality_flags.max(3),
+});
 
 export const claimAIAuditPayloadSchema = z.object({
   summary: z.string().min(1).max(1_000),

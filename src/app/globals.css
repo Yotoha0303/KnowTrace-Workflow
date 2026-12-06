@@ -429,6 +429,13 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
 .semantic-list span { color: #71806f; font-size: 9px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 .semantic-list p { margin: 5px 0; font-size: 12px; line-height: 1.55; }
 .semantic-list blockquote { margin: 0; color: #929994; font-size: 10px; }
+.structured-note-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.structured-note-meta span { color: #66716a; font-size: 11px; font-weight: 700; }
+.structured-note-meta code { padding: 3px 7px; background: var(--surface); border: 1px solid #e1e4dc; border-radius: 6px; color: #33413a; font-size: 11px; overflow-wrap: anywhere; }
+.structured-note-sections { display: grid; gap: 10px; margin-top: 12px; }
+.structured-note-sections section { padding: 10px 12px; background: var(--surface); border: 1px solid #e4e5df; border-radius: 8px; }
+.structured-note-sections h4 { margin: 0 0 6px; color: #33413a; font-size: 12px; }
+.structured-note-sections ul { margin: 0; padding-left: 18px; }
 .quality-flag { padding: 8px 10px; color: #766639; background: #fff8da; border-radius: 7px; font-size: 10px; }
 .review-actions { justify-content: flex-end; }
 .action-message { margin: 12px 0 0; text-align: center; }

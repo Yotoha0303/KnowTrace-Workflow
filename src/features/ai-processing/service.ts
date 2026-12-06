@@ -49,8 +49,8 @@ import {
   type ClaimAuditEvidenceInput,
 } from "./claim-audit";
 
-const PROMPT_VERSION = "organize-v3-virtual-team";
-const SCHEMA_VERSION = "suggestion-v2";
+const PROMPT_VERSION = "organize-v4-structured-template-compact";
+const SCHEMA_VERSION = "suggestion-v3-note-template";
 const CLAIM_AUDIT_PROMPT_VERSION = "claim-audit-v2-virtual-team";
 const CLAIM_AUDIT_SCHEMA_VERSION = "claim-audit-v1";
 

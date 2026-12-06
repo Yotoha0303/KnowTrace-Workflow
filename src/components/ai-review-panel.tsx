@@ -47,6 +47,7 @@ import {
   mapSuggestionStatus,
 } from "@/features/virtual-team/roles";
 import { applySelectedContentSuggestions } from "@/features/ai-processing/content-edits";
+import { buildStructuredNotePreview } from "@/features/ai-processing/note-template";
 import type { CaptureDetailDTO, CategoryDTO } from "@/features/capture/queries";
 import { CONTENT_TYPE_LABELS, CONTENT_TYPES, type ContentType } from "@/features/capture/schema";
 
@@ -174,6 +175,19 @@ export function AIReviewPanel({
     [categories],
   );
   const isBusy = processing || auditingClaimId !== null || isPending;
+  const structuredNote = payload
+    ? buildStructuredNotePreview({
+        payload,
+        title: title || payload.suggested_title,
+        occurredAt: capture.occurredAt,
+        categoryNames: [
+          ...existingCategoryIds
+            .map((id) => categoryNames.get(id))
+            .filter((name): name is string => Boolean(name)),
+          ...newCategoryNames,
+        ],
+      })
+    : null;
   const proposedContent = payload
     ? applySelectedContentSuggestions(
         capture.content,
@@ -622,6 +636,28 @@ export function AIReviewPanel({
             <h3>摘要</h3>
             <p>{payload!.summary}</p>
           </div>
+
+          {structuredNote ? (
+            <div className="suggestion-block structured-note-block">
+              <h3>结构化模板与规范名称</h3>
+              <p className="structured-note-meta">
+                <span>{structuredNote.templateLabel}</span>
+                <code>{structuredNote.filename}</code>
+              </p>
+              <div className="structured-note-sections">
+                {structuredNote.sections.map((section) => (
+                  <section key={section.heading}>
+                    <h4>{section.heading}</h4>
+                    <ul>
+                      {section.lines.map((line, index) => (
+                        <li key={`${section.heading}-${index}`}>{line}</li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {(payload!.existing_category_candidates.length > 0 || payload!.new_category_candidates.length > 0) ? (
             <div className="suggestion-block">
