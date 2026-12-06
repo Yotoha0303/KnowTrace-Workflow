@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { detectCCSwitch, resolveCCSwitchRoute } from "./connection-check";
+import { detectCCSwitch, resolveCCSwitchRoute, testAIThreeLayer } from "./connection-check";
 
 const originalMode = process.env.KNOWTRACE_DEPLOYMENT_MODE;
 
@@ -28,5 +28,47 @@ describe("CC-Switch deployment boundary", () => {
       }),
     ).rejects.toThrow(/云端模式已拒绝/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("cloud/custom three-layer test", () => {
+  it("checks base URL, model list, and minimal Anthropic interaction", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/models")) {
+        return Response.json({ data: [{ id: "fixture-model" }] });
+      }
+      return Response.json({
+        id: "msg_fixture",
+        type: "message",
+        role: "assistant",
+        model: "fixture-model",
+        content: [{ type: "text", text: '{"ok":true}' }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 1, output_tokens: 1 },
+      });
+    });
+    const result = await testAIThreeLayer(
+      {
+        provider: "custom",
+        displayName: "Fixture",
+        protocol: "anthropic_messages",
+        baseURL: "https://api.example.com/v1",
+        apiKey: "fixture-key",
+        model: "fixture-model",
+      },
+      {
+        fetchFunction: fetchMock,
+        lookupFunction: async () => [{ address: "93.184.216.34", family: 4 }],
+      },
+    );
+    expect(result.passed).toBe(true);
+    expect(result.stages.map((stage) => stage.label)).toEqual([
+      "Base URL 连接",
+      "模型获取",
+      "模型最小交互",
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

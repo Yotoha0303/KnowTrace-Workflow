@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AISettingsPanel } from "./ai-settings-panel";
-import { detectCCSwitchAction, testCCSwitchThreeLayerAction } from "@/app/actions";
+import { detectCCSwitchAction, testAIThreeLayerAction, testCCSwitchThreeLayerAction } from "@/app/actions";
 
 import {
   aiServiceLabel,
@@ -27,6 +27,18 @@ vi.mock("@/app/actions", () => ({
   testCCSwitchCurrentProviderAction: vi.fn(async () => ({
     ok: false,
     error: { message: "模型测试失败。" },
+  })),
+  testAIThreeLayerAction: vi.fn(async () => ({
+    ok: true,
+    data: {
+      passed: true,
+      latencyMs: 35,
+      stages: [
+        { id: "connection", label: "Base URL 连接", status: "passed", message: "已响应" },
+        { id: "route", label: "模型获取", status: "passed", message: "包含模型" },
+        { id: "model", label: "模型最小交互", status: "passed", message: "通过" },
+      ],
+    },
   })),
   testCCSwitchThreeLayerAction: vi.fn(async () => ({
     ok: true,
@@ -116,8 +128,8 @@ describe("unified AI settings panel", () => {
     const keyInput = screen.getByLabelText("OpenAI API Key") as HTMLInputElement;
     expect(keyInput.value).toBe("");
     expect(keyInput.placeholder).toContain("已保存");
-    expect(screen.queryByRole("button", { name: /三层测试/ })).toBeNull();
-    expect(screen.getByText(/没有独立的 OpenAI 连接测试/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "三层测试" })).toBeTruthy();
+    expect(screen.getByText(/Base URL 连接、模型获取、模型最小交互/)).toBeTruthy();
     expect(screen.getByText(/配置只适用于当前标签页/)).toBeTruthy();
   });
 
@@ -127,6 +139,16 @@ describe("unified AI settings panel", () => {
     expect(screen.getByText(/已切换为AI 服务.*保存配置.*生效/)).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/AI 服务/));
     expect(screen.getByText("当前已选择AI 服务。")).toBeTruthy();
+  });
+
+  it("runs the three-layer test for a custom API", async () => {
+    render(<AISettingsPanel deploymentMode="cloud" />);
+    fireEvent.click(screen.getByText("自定义 API").closest("label")!);
+    fireEvent.change(screen.getByLabelText("自定义 API Key"), { target: { value: "fixture-key" } });
+    fireEvent.click(screen.getByRole("button", { name: "三层测试" }));
+    await waitFor(() => expect(testAIThreeLayerAction).toHaveBeenCalled());
+    expect(await screen.findByText("三层测试通过")).toBeTruthy();
+    expect(screen.getByText(/2\. 模型获取/)).toBeTruthy();
   });
 
   it("keeps the draft and reports an explicit save failure", () => {

@@ -14,6 +14,7 @@ import {
 import {
   detectCCSwitchAction,
   testCCSwitchThreeLayerAction,
+  testAIThreeLayerAction,
 } from "@/app/actions";
 import {
   DEFAULT_CC_SWITCH_BASE_URL,
@@ -157,7 +158,16 @@ export function AISettingsPanel({
     if (
       "ccSwitchBaseURL" in patch ||
       "ccSwitchCodexModel" in patch ||
-      "ccSwitchToken" in patch
+      "ccSwitchToken" in patch ||
+      "openAIKey" in patch ||
+      "openAIModel" in patch ||
+      "deepSeekKey" in patch ||
+      "deepSeekModel" in patch ||
+      "customDisplayName" in patch ||
+      "customProtocol" in patch ||
+      "customBaseURL" in patch ||
+      "customModel" in patch ||
+      "customKey" in patch
     ) {
       setConnection({ phase: "idle", message: "配置已变化，等待重新检测。" });
     }
@@ -327,6 +337,107 @@ export function AISettingsPanel({
         });
       }
     });
+  }
+
+  function testCloudConnection() {
+    const merged = mergedSettings();
+    setConnection({
+      phase: "testing",
+      message: "正在依次测试 Base URL、模型获取和模型最小交互，不发送你的记录…",
+      stages: [],
+    });
+    startTesting(async () => {
+      const input =
+        choice === "custom"
+          ? {
+              provider: "custom" as const,
+              displayName: merged.customDisplayName.trim() || "自定义 API",
+              protocol: merged.customProtocol,
+              baseURL: merged.customBaseURL.trim(),
+              apiKey: merged.customKey,
+              model: merged.customModel.trim(),
+            }
+          : choice === "deepseek"
+            ? {
+                provider: "deepseek" as const,
+                apiKey: merged.deepSeekKey,
+                model: merged.deepSeekModel.trim(),
+              }
+            : {
+                provider: "openai" as const,
+                apiKey: merged.openAIKey,
+                model: merged.openAIModel.trim(),
+              };
+      const result = await testAIThreeLayerAction(input);
+      if (result.ok && result.data.passed) {
+        const modelListFailed = result.data.stages.some(
+          (stage) => stage.id === "route" && stage.status === "failed",
+        );
+        setConnection({
+          phase: "ready",
+          message: modelListFailed
+            ? `最小交互通过（${result.data.latencyMs}ms）；模型列表不可用或未包含该模型，详见第二层。`
+            : `三层测试通过（模型响应 ${result.data.latencyMs}ms）。`,
+          stages: result.data.stages,
+        });
+      } else if (result.ok) {
+        const failed = result.data.stages.find((stage) => stage.status === "failed");
+        setConnection({
+          phase: "error",
+          message: `三层测试停在“${failed?.label ?? "未知"}”层，当前填写已保留。`,
+          stages: result.data.stages,
+        });
+      } else {
+        setConnection({
+          phase: "error",
+          message: `测试未通过，当前填写已保留。${result.error.message}`,
+        });
+      }
+    });
+  }
+
+  function renderCloudThreeLayerTest() {
+    return (
+      <>
+        {connection.stages?.length || connection.phase === "testing" || connection.phase === "error" || connection.phase === "ready" ? (
+          <div aria-live="polite" className={`connection-check is-${connection.phase}`} role="status">
+            {connection.phase === "testing" ? (
+              <LoaderCircle className="processing-spinner" size={19} />
+            ) : connection.phase === "ready" ? (
+              <CircleCheck size={19} />
+            ) : (
+              <CircleAlert size={19} />
+            )}
+            <div>
+              <strong>{connection.phase === "ready" ? "三层测试通过" : connection.phase === "testing" ? "正在三层测试" : "三层测试未通过"}</strong>
+              <p>{connection.message}</p>
+              {connection.stages?.length ? (
+                <ol className="connection-test-stages">
+                  {connection.stages.map((stage, index) => (
+                    <li className={`is-${stage.status}`} key={stage.id}>
+                      <span>{index + 1}. {stage.label}</span>
+                      <small>{stage.message}</small>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        <button
+          className="button button-quiet connection-test-button"
+          disabled={isTesting}
+          onClick={testCloudConnection}
+          type="button"
+        >
+          {isTesting ? <LoaderCircle className="processing-spinner" size={16} /> : <PlugZap size={16} />}
+          {isTesting ? "正在三层测试" : "三层测试"}
+        </button>
+        <p className="ai-settings-note">
+          依次测试 Base URL 连接、模型获取、模型最小交互；只发送固定测试文本，不发送你的记录。最小交互会产生一次很小的模型调用。
+        </p>
+      </>
+    );
   }
 
   function clear() {
@@ -653,9 +764,7 @@ export function AISettingsPanel({
                 value={settings.openAIModel}
               />
             </label>
-            <p className="ai-settings-note">
-              当前没有独立的 OpenAI 连接测试；保存后将在首次 AI 动作时验证连接。
-            </p>
+            {renderCloudThreeLayerTest()}
           </div>
         ) : null}
 
@@ -687,9 +796,7 @@ export function AISettingsPanel({
                 value={settings.deepSeekModel}
               />
             </label>
-            <p className="ai-settings-note">
-              当前没有独立的 DeepSeek 连接测试；保存后将在首次 AI 动作时验证连接。
-            </p>
+            {renderCloudThreeLayerTest()}
           </div>
         ) : null}
 
@@ -768,9 +875,9 @@ export function AISettingsPanel({
                 value={settings.customKey}
               />
             </label>
+            {renderCloudThreeLayerTest()}
             <p className="ai-settings-note">
-              当前没有独立的自定义 API 连接测试；保存后将在首次 AI
-              动作时验证。API 提供者为第三方，请妥善使用；敏感个人知识默认不会发送，只有你明确确认敏感内容授权后，每次运行仍需确认目的地。
+              API 提供者为第三方，请妥善使用；敏感个人知识默认不会发送，只有你明确确认敏感内容授权后，每次运行仍需确认目的地。
             </p>
           </div>
         ) : null}

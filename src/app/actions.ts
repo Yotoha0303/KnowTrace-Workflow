@@ -11,12 +11,14 @@ import {
   rollbackSuggestionSchema,
   testCCSwitchCurrentProviderSchema,
   testCCSwitchCodexOAuthSchema,
+  testAIThreeLayerSchema,
 } from "@/features/ai-processing/schema";
 import {
   detectCCSwitch,
   testCCSwitchCurrentProvider,
   testCCSwitchCodexOAuth,
   testCCSwitchThreeLayer,
+  testAIThreeLayer,
 } from "@/features/ai-processing/connection-check";
 import {
   auditClaim,
@@ -289,6 +291,10 @@ export async function testCCSwitchThreeLayerAction(raw: unknown) {
     raw,
     testCCSwitchThreeLayer,
   );
+}
+
+export async function testAIThreeLayerAction(raw: unknown) {
+  return runAction(testAIThreeLayerSchema, raw, (input) => testAIThreeLayer(input));
 }
 
 export async function transitionClaimAction(raw: unknown) {

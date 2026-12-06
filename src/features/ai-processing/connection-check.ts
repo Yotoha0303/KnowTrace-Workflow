@@ -2,6 +2,7 @@ import "server-only";
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText } from "ai";
 import { z } from "zod";
 
@@ -11,6 +12,7 @@ import {
   ccSwitchStatusURL,
   firstCCSwitchModelId,
   normalizeCCSwitchBaseURL,
+  normalizeCustomAIBaseURL,
   parseCCSwitchProviderStatus,
   supportsCCSwitchDirectMessages,
   type CCSwitchProviderStatus,
@@ -19,10 +21,12 @@ import type {
   detectCCSwitchSchema,
   testCCSwitchCurrentProviderSchema,
   testCCSwitchCodexOAuthSchema,
+  testAIThreeLayerSchema,
 } from "./schema";
 import { resolveAIDeploymentMode } from "./deployment-mode";
 import { parseStructuredAIText } from "./structured-output";
 import { AppError } from "@/shared/errors/app-error";
+import { createCustomAIFetch } from "@/server/ai/custom-api-fetch";
 
 function assertCCSwitchAllowed() {
   if (resolveAIDeploymentMode(process.env) === "cloud") {
@@ -338,4 +342,209 @@ export async function testCCSwitchThreeLayer(input: CurrentProviderTestInput) {
 export async function testCCSwitchCodexOAuth(input: TestInput) {
   assertCCSwitchAllowed();
   return testCCSwitchCurrentProvider(input);
+}
+
+
+type AIThreeLayerInput = z.infer<typeof testAIThreeLayerSchema>;
+type TestFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+type TestLookup = (
+  hostname: string,
+  options: { all: true; verbatim: true },
+) => Promise<Array<{ address: string; family: number }>>;
+
+function modelIdsFromPayload(payload: unknown): string[] {
+  if (!payload || typeof payload !== "object") return [];
+  const record = payload as Record<string, unknown>;
+  const list = Array.isArray(record.data)
+    ? record.data
+    : Array.isArray(record.models)
+      ? record.models
+      : [];
+  return list.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const value = item as Record<string, unknown>;
+    const id = typeof value.id === "string" ? value.id : value.name;
+    return typeof id === "string" && id.trim() ? [id.trim()] : [];
+  });
+}
+
+function safeTestFailure(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const status = message.match(/\b(400|401|403|404|408|409|422|429|500|502|503|504)\b/)?.[1];
+  if (status === "401" || status === "403") return `鉴权失败（HTTP ${status}），请检查 API Key。`;
+  if (status === "404") return "模型或接口不存在（HTTP 404），请检查协议、Base URL 和模型 ID。";
+  if (status === "429") return "请求被限流或额度不足（HTTP 429）。";
+  if (status) return `服务返回 HTTP ${status}，最小交互未通过。`;
+  if (/timeout|timed out|abort/i.test(message)) return "最小交互超时。";
+  return "最小交互未通过，请检查协议、Base URL、模型 ID 和 API Key。";
+}
+
+/**
+ * Three-layer test for cloud presets and custom APIs:
+ * 1) Base URL connection, 2) model-list fetch, 3) minimal fixed interaction.
+ * A missing/unsupported model-list endpoint is reported at layer 2 but does
+ * not hide the decisive layer-3 result.
+ */
+export async function testAIThreeLayer(
+  input: AIThreeLayerInput,
+  dependencies: { fetchFunction?: TestFetch; lookupFunction?: TestLookup } = {},
+) {
+  const config =
+    input.provider === "custom"
+      ? {
+          label: input.displayName,
+          protocol: input.protocol,
+          baseURL: normalizeCustomAIBaseURL(input.baseURL),
+          apiKey: input.apiKey,
+          model: input.model,
+        }
+      : input.provider === "openai"
+        ? {
+            label: "OpenAI",
+            protocol: "openai_responses" as const,
+            baseURL: input.apiKey
+              ? "https://api.openai.com/v1"
+              : process.env.OPENAI_BASE_URL || "https://api.openai.com/v1",
+            apiKey: input.apiKey || process.env.OPENAI_API_KEY || "",
+            model: input.model || process.env.OPENAI_MODEL || "gpt-5.6-luna",
+          }
+        : {
+            label: "DeepSeek",
+            protocol: "openai_chat_completions" as const,
+            baseURL: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com",
+            apiKey: input.apiKey || process.env.DEEPSEEK_API_KEY || "",
+            model: input.model || process.env.DEEPSEEK_MODEL || "deepseek-v4-flash",
+          };
+
+  const stages: CCSwitchTestStage[] = [];
+  const skipped = (id: CCSwitchTestStage["id"], label: string): CCSwitchTestStage => ({
+    id,
+    label,
+    status: "skipped",
+    message: "前一层未通过，未执行。",
+  });
+
+  if (!config.apiKey) {
+    stages.push(
+      { id: "connection", label: "Base URL 连接", status: "failed", message: "未填写 API Key，服务端也未配置。" },
+      skipped("route", "模型获取"),
+      skipped("model", "模型最小交互"),
+    );
+    return { passed: false as const, stages, latencyMs: null };
+  }
+
+  const fetchFunction: TestFetch =
+    input.provider === "custom"
+      ? createCustomAIFetch(config.baseURL, dependencies)
+      : dependencies.fetchFunction ?? fetch;
+  const headers: Record<string, string> =
+    config.protocol === "anthropic_messages"
+      ? { "x-api-key": config.apiKey, "anthropic-version": "2023-06-01" }
+      : { Authorization: `Bearer ${config.apiKey}` };
+  const modelsURL = `${config.baseURL.replace(/\/$/, "")}/models`;
+
+  const startedAt = Date.now();
+  let modelsResponse: Response;
+  try {
+    modelsResponse = await fetchFunction(modelsURL, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    stages.push(
+      {
+        id: "connection",
+        label: "Base URL 连接",
+        status: "failed",
+        message: error instanceof AppError ? error.message : "无法连接 Base URL，请检查地址和网络。",
+      },
+      skipped("route", "模型获取"),
+      skipped("model", "模型最小交互"),
+    );
+    return { passed: false as const, stages, latencyMs: null };
+  }
+
+  stages.push({
+    id: "connection",
+    label: "Base URL 连接",
+    status: "passed",
+    message: `${config.label} 已响应（HTTP ${modelsResponse.status}，${Date.now() - startedAt}ms）。`,
+  });
+
+  if (!modelsResponse.ok) {
+    stages.push({
+      id: "route",
+      label: "模型获取",
+      status: "failed",
+      message:
+        modelsResponse.status === 401 || modelsResponse.status === 403
+          ? `模型列表鉴权失败（HTTP ${modelsResponse.status}）。`
+          : `模型列表接口不可用（HTTP ${modelsResponse.status}），继续最小交互。`,
+    });
+  } else {
+    const ids = modelIdsFromPayload(await modelsResponse.json().catch(() => null));
+    if (ids.includes(config.model)) {
+      stages.push({
+        id: "route",
+        label: "模型获取",
+        status: "passed",
+        message: `已获取 ${ids.length} 个模型，包含 ${config.model}。`,
+      });
+    } else if (ids.length > 0) {
+      stages.push({
+        id: "route",
+        label: "模型获取",
+        status: "failed",
+        message: `已获取 ${ids.length} 个模型，但未找到 ${config.model}；继续最小交互确认别名。`,
+      });
+    } else {
+      stages.push({
+        id: "route",
+        label: "模型获取",
+        status: "failed",
+        message: "模型列表响应中没有可识别的模型 ID；继续最小交互。",
+      });
+    }
+  }
+
+  const modelStartedAt = Date.now();
+  try {
+    const model =
+      config.protocol === "anthropic_messages"
+        ? createAnthropic({ apiKey: config.apiKey, baseURL: config.baseURL, fetch: fetchFunction }).messages(config.model)
+        : config.protocol === "openai_responses"
+          ? createOpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, fetch: fetchFunction }).responses(config.model)
+          : createOpenAICompatible({
+              name: input.provider === "custom" ? "custom" : "deepseek",
+              apiKey: config.apiKey,
+              baseURL: config.baseURL,
+              supportsStructuredOutputs: false,
+              fetch: fetchFunction,
+            }).chatModel(config.model);
+    const result = await generateText({
+      model,
+      maxOutputTokens: 128,
+      timeout: 30_000,
+      system: "只返回原始 JSON，不要使用 Markdown 代码块或补充说明。",
+      prompt: '返回 {"ok":true}，字段和值必须完全一致。',
+    });
+    parseStructuredAIText(result.text, connectionResultSchema);
+    const latencyMs = Date.now() - modelStartedAt;
+    stages.push({
+      id: "model",
+      label: "模型最小交互",
+      status: "passed",
+      message: `固定结构化响应通过（${latencyMs}ms）。`,
+    });
+    return { passed: true as const, stages, latencyMs };
+  } catch (error) {
+    stages.push({
+      id: "model",
+      label: "模型最小交互",
+      status: "failed",
+      message: safeTestFailure(error),
+    });
+    return { passed: false as const, stages, latencyMs: null };
+  }
 }

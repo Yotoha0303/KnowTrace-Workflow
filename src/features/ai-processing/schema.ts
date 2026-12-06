@@ -158,6 +158,34 @@ export const testCCSwitchCurrentProviderSchema = ccSwitchConnectionBaseSchema.ex
   model: aiModelSchema,
 });
 
+export const testAIThreeLayerSchema = z.discriminatedUnion("provider", [
+  z.object({
+    provider: z.literal("openai"),
+    apiKey: z.string().trim().max(500).optional().default(""),
+    model: z.string().trim().max(200).optional().default(""),
+  }),
+  z.object({
+    provider: z.literal("deepseek"),
+    apiKey: z.string().trim().max(500).optional().default(""),
+    model: z.string().trim().max(200).optional().default(""),
+  }),
+  z.object({
+    provider: z.literal("custom"),
+    displayName: z.string().trim().min(1).max(80),
+    protocol: z.enum(CUSTOM_AI_PROTOCOLS),
+    baseURL: z.string().trim().min(1).max(500).transform((value, context) => {
+      try {
+        return normalizeCustomAIBaseURL(value);
+      } catch {
+        context.addIssue({ code: "custom", message: "自定义 API Base URL 无效或不允许。" });
+        return z.NEVER;
+      }
+    }),
+    apiKey: z.string().trim().min(1).max(500),
+    model: z.string().trim().min(1).max(200),
+  }),
+]);
+
 export const testCCSwitchCodexOAuthSchema = ccSwitchConnectionBaseSchema.extend({
   model: aiModelSchema.refine(
     (value) => value.startsWith("claude-"),
