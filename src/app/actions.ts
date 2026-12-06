@@ -16,6 +16,7 @@ import {
   detectCCSwitch,
   testCCSwitchCurrentProvider,
   testCCSwitchCodexOAuth,
+  testCCSwitchThreeLayer,
 } from "@/features/ai-processing/connection-check";
 import {
   auditClaim,
@@ -279,6 +280,14 @@ export async function testCCSwitchCurrentProviderAction(raw: unknown) {
     testCCSwitchCurrentProviderSchema,
     raw,
     testCCSwitchCurrentProvider,
+  );
+}
+
+export async function testCCSwitchThreeLayerAction(raw: unknown) {
+  return runAction(
+    testCCSwitchCurrentProviderSchema,
+    raw,
+    testCCSwitchThreeLayer,
   );
 }
 

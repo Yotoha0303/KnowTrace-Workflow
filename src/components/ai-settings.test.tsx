@@ -4,11 +4,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AISettingsPanel } from "./ai-settings-panel";
-import { detectCCSwitchAction } from "@/app/actions";
+import { detectCCSwitchAction, testCCSwitchThreeLayerAction } from "@/app/actions";
 
 import {
   aiServiceLabel,
@@ -27,6 +27,18 @@ vi.mock("@/app/actions", () => ({
   testCCSwitchCurrentProviderAction: vi.fn(async () => ({
     ok: false,
     error: { message: "模型测试失败。" },
+  })),
+  testCCSwitchThreeLayerAction: vi.fn(async () => ({
+    ok: true,
+    data: {
+      passed: true,
+      latencyMs: 42,
+      stages: [
+        { id: "connection", label: "连接检测", status: "passed", message: "已响应" },
+        { id: "route", label: "路由识别", status: "passed", message: "当前路由" },
+        { id: "model", label: "模型响应", status: "passed", message: "结构化响应通过" },
+      ],
+    },
   })),
 }));
 
@@ -93,6 +105,7 @@ describe("unified AI settings panel", () => {
       JSON.stringify({
         ...defaultAISettings,
         provider: "openai",
+        configurationMode: "cloud",
         openAIConnectionMode: "api_key",
         rememberCredentials: true,
         openAIKey: "fixture-saved-key",
@@ -103,7 +116,7 @@ describe("unified AI settings panel", () => {
     const keyInput = screen.getByLabelText("OpenAI API Key") as HTMLInputElement;
     expect(keyInput.value).toBe("");
     expect(keyInput.placeholder).toContain("已保存");
-    expect(screen.queryByRole("button", { name: /测试当前填写/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /三层测试/ })).toBeNull();
     expect(screen.getByText(/没有独立的 OpenAI 连接测试/)).toBeTruthy();
     expect(screen.getByText(/配置只适用于当前标签页/)).toBeTruthy();
   });
@@ -197,6 +210,31 @@ describe("custom API and deployment modes", () => {
     expect(screen.getByLabelText("自定义 API 模型")).toBeTruthy();
     expect(screen.getByLabelText("自定义 API Key")).toBeTruthy();
     expect(screen.getAllByText(/API 提供者为第三方，请妥善使用/).length).toBeGreaterThan(0);
+  });
+
+  it("keeps CC-Switch detection and three-layer test visible for inconsistent local settings", async () => {
+    vi.mocked(detectCCSwitchAction).mockClear();
+    window.sessionStorage.setItem(
+      "knowtrace.ai-credentials.v1",
+      JSON.stringify({
+        ...defaultAISettings,
+        provider: "custom",
+        configurationMode: "local",
+        openAIConnectionMode: "api_key",
+      }),
+    );
+    render(<AISettingsPanel deploymentMode="local" />);
+
+    const ccSwitch = screen.getByLabelText(/CC-Switch（跟随当前供应商）/) as HTMLInputElement;
+    expect(ccSwitch.checked).toBe(true);
+    expect(screen.getByRole("button", { name: "三层测试" })).toBeTruthy();
+    await waitFor(() => expect(detectCCSwitchAction).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "三层测试" }));
+    await waitFor(() => expect(testCCSwitchThreeLayerAction).toHaveBeenCalled());
+    expect(await screen.findByText(/1\. 连接检测/)).toBeTruthy();
+    expect(screen.getByText(/2\. 路由识别/)).toBeTruthy();
+    expect(screen.getByText(/3\. 模型响应/)).toBeTruthy();
   });
 
   it("allows local deployments to switch between local and cloud views", () => {

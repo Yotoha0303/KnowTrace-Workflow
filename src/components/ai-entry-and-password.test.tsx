@@ -50,6 +50,7 @@ vi.mock("@/app/actions", () => ({
   organizeCaptureAction: vi.fn(),
   rollbackSuggestionAction: vi.fn(),
   testCCSwitchCurrentProviderAction: vi.fn(),
+  testCCSwitchThreeLayerAction: vi.fn(),
 }));
 
 const capture = {

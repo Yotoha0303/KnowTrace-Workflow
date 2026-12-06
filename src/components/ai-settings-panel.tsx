@@ -13,7 +13,7 @@ import {
 
 import {
   detectCCSwitchAction,
-  testCCSwitchCurrentProviderAction,
+  testCCSwitchThreeLayerAction,
 } from "@/app/actions";
 import {
   DEFAULT_CC_SWITCH_BASE_URL,
@@ -37,9 +37,16 @@ import {
 
 type ServiceChoice = "ccswitch" | "openai" | "deepseek" | "custom";
 type Status = { kind: "idle" | "success" | "error" | "info"; message: string };
+type ConnectionStage = {
+  id: "connection" | "route" | "model";
+  label: string;
+  status: "passed" | "failed" | "skipped";
+  message: string;
+};
 type ConnectionStatus = {
   phase: "idle" | "checking" | "reachable" | "testing" | "ready" | "error";
   message: string;
+  stages?: ConnectionStage[];
 };
 
 function withoutSecrets(settings: AISettings): AISettings {
@@ -74,12 +81,23 @@ export function AISettingsPanel({
   const [isTesting, startTesting] = useTransition();
 
   const defaultSettings = defaultAISettingsForDeployment(deploymentMode);
-  const settings = draft ?? (saved ? withoutSecrets(saved) : defaultSettings);
-  const choice = serviceChoice(settings);
+  const rawSettings = draft ?? (saved ? withoutSecrets(saved) : defaultSettings);
   const configurationMode = effectiveAIConfigurationMode(
     deploymentMode,
-    settings.configurationMode,
+    rawSettings.configurationMode,
   );
+  // Local mode has exactly one service: CC-Switch. Normalize inconsistent
+  // legacy settings for display and detection so the controls cannot vanish;
+  // the normalized choice is only persisted when the user saves.
+  const settings =
+    deploymentMode === "local" && configurationMode === "local"
+      ? {
+          ...rawSettings,
+          provider: "openai" as const,
+          openAIConnectionMode: "ccswitch_auto" as const,
+        }
+      : rawSettings;
+  const choice = serviceChoice(settings);
   const cloudCCSwitchMigration =
     deploymentMode === "cloud" && settingsUseCCSwitch(settings);
   const hasSavedSecret = Boolean(
@@ -103,7 +121,7 @@ export function AISettingsPanel({
   }, [dirty]);
 
   useEffect(() => {
-    if (choice !== "ccswitch" || deploymentMode === "cloud") return;
+    if (deploymentMode !== "local" || configurationMode !== "local") return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setConnection({ phase: "checking", message: "正在检测 CC-Switch 路由…" });
@@ -129,12 +147,19 @@ export function AISettingsPanel({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [choice, deploymentMode, settings.ccSwitchBaseURL]);
+  }, [configurationMode, deploymentMode, settings.ccSwitchBaseURL]);
 
   function update(patch: Partial<AISettings>) {
     setDraft({ ...settings, ...patch });
     setStatus({ kind: "idle", message: "" });
     setConfirmClear(false);
+    if (
+      "ccSwitchBaseURL" in patch ||
+      "ccSwitchCodexModel" in patch ||
+      "ccSwitchToken" in patch
+    ) {
+      setConnection({ phase: "idle", message: "配置已变化，等待重新检测。" });
+    }
   }
 
   function chooseService(next: ServiceChoice) {
@@ -262,18 +287,27 @@ export function AISettingsPanel({
     const merged = mergedSettings();
     setConnection({
       phase: "testing",
-      message: "正在发送固定测试内容，不发送你的记录…",
+      message: "正在依次检测连接、路由和固定模型响应，不发送你的记录…",
+      stages: [],
     });
     startTesting(async () => {
-      const result = await testCCSwitchCurrentProviderAction({
+      const result = await testCCSwitchThreeLayerAction({
         baseURL: merged.ccSwitchBaseURL.trim() || DEFAULT_CC_SWITCH_BASE_URL,
         apiKey: merged.ccSwitchToken.trim() || undefined,
         model: merged.ccSwitchCodexModel.trim() || "claude-sonnet-4-5",
       });
-      if (result.ok) {
+      if (result.ok && result.data.passed) {
         setConnection({
           phase: "ready",
-          message: `模型测试通过（${result.data.latencyMs}ms）。CC-Switch 当前供应商变化后，建议重新测试。`,
+          message: `三层测试通过（模型响应 ${result.data.latencyMs}ms）。CC-Switch 当前供应商变化后，建议重新测试。`,
+          stages: result.data.stages,
+        });
+      } else if (result.ok) {
+        const failed = result.data.stages.find((stage) => stage.status === "failed");
+        setConnection({
+          phase: "error",
+          message: `三层测试停在“${failed?.label ?? "未知"}”层，当前填写已保留。`,
+          stages: result.data.stages,
         });
       } else {
         setConnection({
@@ -502,8 +536,31 @@ export function AISettingsPanel({
                         : "CC-Switch 检测"}
                 </strong>
                 <p>{connection.message}</p>
+                {connection.stages?.length ? (
+                  <ol className="connection-test-stages">
+                    {connection.stages.map((stage, index) => (
+                      <li className={`is-${stage.status}`} key={stage.id}>
+                        <span>{index + 1}. {stage.label}</span>
+                        <small>{stage.message}</small>
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
               </div>
             </div>
+            <button
+              className="button button-quiet connection-test-button"
+              disabled={isTesting || connection.phase === "checking"}
+              onClick={testConnection}
+              type="button"
+            >
+              {isTesting ? (
+                <LoaderCircle className="processing-spinner" size={16} />
+              ) : (
+                <PlugZap size={16} />
+              )}
+              {isTesting ? "正在三层测试" : "三层测试"}
+            </button>
             <details className="connection-advanced">
               <summary>连接细节（通常无需修改）</summary>
               <div>
@@ -794,21 +851,6 @@ export function AISettingsPanel({
           ) : null}
         </div>
         <div className="button-row">
-          {choice === "ccswitch" && deploymentMode === "local" ? (
-            <button
-              className="button button-quiet"
-              disabled={isTesting}
-              onClick={testConnection}
-              type="button"
-            >
-              {isTesting ? (
-                <LoaderCircle className="processing-spinner" size={16} />
-              ) : (
-                <PlugZap size={16} />
-              )}
-              {isTesting ? "正在测试" : "测试当前填写"}
-            </button>
-          ) : null}
           {dirty ? (
             <button
               className="button button-quiet"

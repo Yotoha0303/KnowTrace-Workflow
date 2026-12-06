@@ -197,57 +197,141 @@ function connectionTestError(error: unknown): AppError {
 
 const connectionResultSchema = z.object({ ok: z.literal(true) });
 
+export type CCSwitchTestStage = {
+  id: "connection" | "route" | "model";
+  label: string;
+  status: "passed" | "failed" | "skipped";
+  message: string;
+};
+
+async function runCCSwitchStructuredModelTest(
+  input: CurrentProviderTestInput,
+  route: CCSwitchResolvedRoute,
+) {
+  const startedAt = Date.now();
+  const baseURL = normalizeCCSwitchBaseURL(input.baseURL);
+  const model =
+    route.protocol === "openai_responses"
+      ? createOpenAI({
+          apiKey: input.apiKey || "cc-switch-local",
+          baseURL,
+        }).responses(route.model)
+      : createAnthropic({
+          apiKey: input.apiKey || "cc-switch-local",
+          baseURL,
+        }).messages(route.model);
+
+  const disableDeepSeekThinking =
+    route.protocol === "anthropic_messages" &&
+    /deepseek/i.test(route.target?.providerName ?? "");
+  const result = await generateText({
+    model,
+    maxOutputTokens: 128,
+    timeout: 30_000,
+    providerOptions: disableDeepSeekThinking
+      ? {
+          anthropic: {
+            thinking: { type: "disabled" },
+          },
+        }
+      : undefined,
+    system: "只返回原始 JSON，不要使用 Markdown 代码块或补充说明。",
+    prompt: '返回 {"ok":true}，字段和值必须完全一致。',
+  });
+
+  parseStructuredAIText(result.text, connectionResultSchema);
+
+  return {
+    connected: true as const,
+    providerName: route.target?.providerName ?? null,
+    appType: route.target?.appType ?? null,
+    protocol: route.protocol,
+    requestedModel: input.model,
+    routedModel: route.model,
+    actualModel: result.response.modelId,
+    latencyMs: Date.now() - startedAt,
+  };
+}
+
 export async function testCCSwitchCurrentProvider(input: CurrentProviderTestInput) {
   assertCCSwitchAllowed();
   await detectCCSwitch(input);
-  const startedAt = Date.now();
-  const baseURL = normalizeCCSwitchBaseURL(input.baseURL);
   const route = await resolveCCSwitchRoute(input);
-
   try {
-    const model =
-      route.protocol === "openai_responses"
-        ? createOpenAI({
-            apiKey: input.apiKey || "cc-switch-local",
-            baseURL,
-          }).responses(route.model)
-        : createAnthropic({
-            apiKey: input.apiKey || "cc-switch-local",
-            baseURL,
-          }).messages(route.model);
-
-    const disableDeepSeekThinking =
-      route.protocol === "anthropic_messages" &&
-      /deepseek/i.test(route.target?.providerName ?? "");
-    const result = await generateText({
-      model,
-      maxOutputTokens: 128,
-      timeout: 30_000,
-      providerOptions: disableDeepSeekThinking
-        ? {
-            anthropic: {
-              thinking: { type: "disabled" },
-            },
-          }
-        : undefined,
-      system: "只返回原始 JSON，不要使用 Markdown 代码块或补充说明。",
-      prompt: '返回 {"ok":true}，字段和值必须完全一致。',
-    });
-
-    parseStructuredAIText(result.text, connectionResultSchema);
-
-    return {
-      connected: true as const,
-      providerName: route.target?.providerName ?? null,
-      appType: route.target?.appType ?? null,
-      protocol: route.protocol,
-      requestedModel: input.model,
-      routedModel: route.model,
-      actualModel: result.response.modelId,
-      latencyMs: Date.now() - startedAt,
-    };
+    return await runCCSwitchStructuredModelTest(input, route);
   } catch (error) {
     throw connectionTestError(error);
+  }
+}
+
+export async function testCCSwitchThreeLayer(input: CurrentProviderTestInput) {
+  assertCCSwitchAllowed();
+  const stages: CCSwitchTestStage[] = [];
+  const skipped = (id: CCSwitchTestStage["id"], label: string): CCSwitchTestStage => ({
+    id,
+    label,
+    status: "skipped",
+    message: "前一层未通过，未执行。",
+  });
+
+  let detection: Awaited<ReturnType<typeof detectCCSwitch>>;
+  try {
+    detection = await detectCCSwitch(input);
+    stages.push({
+      id: "connection",
+      label: "连接检测",
+      status: "passed",
+      message: `CC-Switch 已响应（${detection.latencyMs}ms）。`,
+    });
+  } catch (error) {
+    stages.push({
+      id: "connection",
+      label: "连接检测",
+      status: "failed",
+      message: error instanceof Error ? error.message : "未能连接 CC-Switch。",
+    });
+    stages.push(skipped("route", "路由识别"), skipped("model", "模型响应"));
+    return { passed: false as const, stages, latencyMs: null };
+  }
+
+  let route: CCSwitchResolvedRoute;
+  try {
+    route = await resolveCCSwitchRoute(input);
+    const provider = route.target?.providerName ?? "当前供应商";
+    stages.push({
+      id: "route",
+      label: "路由识别",
+      status: "passed",
+      message: `${provider} · ${route.protocol} · ${route.model}`,
+    });
+  } catch (error) {
+    stages.push({
+      id: "route",
+      label: "路由识别",
+      status: "failed",
+      message: error instanceof Error ? error.message : "未能识别当前路由。",
+    });
+    stages.push(skipped("model", "模型响应"));
+    return { passed: false as const, stages, latencyMs: null };
+  }
+
+  try {
+    const result = await runCCSwitchStructuredModelTest(input, route);
+    stages.push({
+      id: "model",
+      label: "模型响应",
+      status: "passed",
+      message: `固定结构化响应通过（${result.latencyMs}ms）。`,
+    });
+    return { passed: true as const, stages, latencyMs: result.latencyMs };
+  } catch (error) {
+    stages.push({
+      id: "model",
+      label: "模型响应",
+      status: "failed",
+      message: connectionTestError(error).message,
+    });
+    return { passed: false as const, stages, latencyMs: null };
   }
 }
 
